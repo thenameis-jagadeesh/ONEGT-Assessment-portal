@@ -7,13 +7,16 @@ export async function GET() {
 
         // Format for frontend
         const formattedAssessments = assessments.map(a => ({
-            assessment_id: a.assessment_id || (a as any).id,
+            id: a.assessment_id,
+            assessment_id: a.assessment_id,
             title: a.title,
             description: a.description,
             difficulty: a.difficulty,
             created_at: a.created_at,
             assigned_to: a.assigned_to,
-            duration_minutes: a.duration_minutes
+            duration_minutes: a.duration_minutes,
+            questions_count: Array.isArray(a.questions) ? a.questions.length :
+                (typeof a.questions === 'string' ? JSON.parse(a.questions).length : 0)
         }));
 
         return NextResponse.json({

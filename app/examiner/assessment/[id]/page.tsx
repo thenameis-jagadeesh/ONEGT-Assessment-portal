@@ -2,35 +2,14 @@
 
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, Users, Clock, BookOpen, TrendingUp, Award, Download, XCircle, Loader2 } from 'lucide-react';
+import { Users, Clock, BookOpen, TrendingUp, Award, Download, XCircle, Loader2 } from 'lucide-react';
 import Link from 'next/link';
 import * as XLSX from 'xlsx';
-import NextImage from 'next/image';
 import { getApiUrl } from '@/lib/api-utils';
-import { ThemeToggle } from '@/components/ThemeToggle';
+import DashboardLayout from '@/components/DashboardLayout';
 
-interface Assessment {
-    id: string;
-    title: string;
-    description?: string;
-    created_at: string;
-    scheduled_for?: string;
-    duration_minutes?: number;
-    assigned_to: string[];
-    questions: any[];
-}
-
-interface Result {
-    user_id: string;
-    user_name?: string;
-    user_email?: string;
-    score: number;
-    max_score: number;
-    graded_at: string;
-    retake_granted?: boolean;
-    attempt_number?: number;
-    is_reattempt?: boolean;
-}
+interface Assessment { id: string; title: string; description?: string; created_at: string; scheduled_for?: string; duration_minutes?: number; assigned_to: string[]; questions: any[]; }
+interface Result { user_id: string; user_name?: string; user_email?: string; score: number; max_score: number; graded_at: string; retake_granted?: boolean; attempt_number?: number; is_reattempt?: boolean; }
 
 export default function ExaminerAssessmentView() {
     const params = useParams();
@@ -46,545 +25,272 @@ export default function ExaminerAssessmentView() {
 
     useEffect(() => {
         const storedUser = localStorage.getItem('user');
-        if (!storedUser) {
-            router.push('/');
-            return;
-        }
-
+        if (!storedUser) { router.push('/'); return; }
         const parsedUser = JSON.parse(storedUser);
-        if (parsedUser.role !== 'examiner' && parsedUser.role !== 'admin') {
-            router.push('/');
-            return;
-        }
-
+        if (parsedUser.role !== 'examiner' && parsedUser.role !== 'admin') { router.push('/'); return; }
         setUser(parsedUser);
         fetchAssessmentDetails();
         fetchCandidates();
     }, [params.id, router]);
 
     const fetchCandidates = async () => {
-        try {
-            const res = await fetch(getApiUrl('/examiner/candidates'));
-            if (res.ok) {
-                const data = await res.json();
-                setAllCandidates(data.candidates || []);
-            }
-        } catch (error) {
-            console.error('Error fetching candidates:', error);
-        }
+        try { const res = await fetch(getApiUrl('/examiner/candidates')); if (res.ok) { const d = await res.json(); setAllCandidates(d.candidates || []); } } catch (e) { console.error(e); }
     };
 
     const handleUpdateAssignments = async () => {
         setUpdatingAssignments(true);
         try {
-            const res = await fetch(getApiUrl(`/examiner/assessment/${params.id}`), {
-                method: 'PATCH',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ assigned_to: selectedCandidates })
-            });
-
+            const res = await fetch(getApiUrl(`/examiner/assessment/${params.id}`), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ assigned_to: selectedCandidates }) });
             if (!res.ok) throw new Error('Failed to update assignments');
-
             const data = await res.json();
             setAssessment(data.assessment);
             setShowAssignModal(false);
             alert('Assignments updated successfully');
-        } catch (error: any) {
-            alert(error.message);
-        } finally {
-            setUpdatingAssignments(false);
-        }
+        } catch (error: any) { alert(error.message); } finally { setUpdatingAssignments(false); }
     };
 
-    const toggleCandidate = (candidateId: string) => {
-        setSelectedCandidates(prev =>
-            prev.includes(candidateId)
-                ? prev.filter(id => id !== candidateId)
-                : [...prev, candidateId]
-        );
-    };
+    const toggleCandidate = (id: string) => { setSelectedCandidates(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]); };
 
     const fetchAssessmentDetails = async () => {
         try {
-            const assessmentRes = await fetch(getApiUrl(`/examiner/assessment/${params.id}`));
-            if (assessmentRes.ok) {
-                const data = await assessmentRes.json();
-                setAssessment(data.assessment);
-                setResults(data.results || []);
-                setSelectedCandidates(data.assessment.assigned_to || []);
-            }
-        } catch (error) {
-            console.error('Error fetching assessment:', error);
-        } finally {
-            setLoading(false);
-        }
+            const res = await fetch(getApiUrl(`/examiner/assessment/${params.id}`));
+            if (res.ok) { const d = await res.json(); setAssessment(d.assessment); setResults(d.results || []); setSelectedCandidates(d.assessment.assigned_to || []); }
+        } catch (e) { console.error(e); } finally { setLoading(false); }
     };
 
-    const formatDate = (dateString?: string) => {
-        if (!dateString) return 'Not scheduled';
-        return new Date(dateString).toLocaleDateString('en-US', {
-            month: 'short',
-            day: 'numeric',
-            year: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit'
-        });
+    const formatDate = (d?: string) => {
+        if (!d) return 'Not scheduled';
+        return new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
     };
 
     const calculateStats = () => {
         if (results.length === 0) return { avgScore: 0, highScore: 0, lowScore: 0 };
         const scores = results.map(r => (r.score / r.max_score) * 100);
-        return {
-            avgScore: Math.round(scores.reduce((a, b) => a + b, 0) / scores.length),
-            highScore: Math.round(Math.max(...scores)),
-            lowScore: Math.round(Math.min(...scores))
-        };
+        return { avgScore: Math.round(scores.reduce((a, b) => a + b, 0) / scores.length), highScore: Math.round(Math.max(...scores)), lowScore: Math.round(Math.min(...scores)) };
     };
 
     const handleGrantRetake = async (candidateId: string, candidateName: string) => {
-        const storedUser = localStorage.getItem('user');
-        if (!storedUser) return;
-
-        const currentUser = JSON.parse(storedUser);
-
-        const confirmGrant = confirm(
-            `Grant retake permission to "${candidateName}"?\n\nThis will allow them to take the assessment one more time.`
-        );
-
-        if (!confirmGrant) return;
-
+        if (!user) return;
+        if (!confirm(`Grant retake permission to "${candidateName}"?\n\nThis will allow them to take the assessment one more time.`)) return;
         try {
-            const res = await fetch(getApiUrl(`/examiner/assessment/${params.id}/retake`), {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    candidate_id: candidateId,
-                    examiner_id: currentUser.id
-                })
-            });
-
-            if (!res.ok) {
-                const data = await res.json();
-                throw new Error(data.error || 'Failed to grant retake permission');
-            }
-
-            const data = await res.json();
-            alert(data.message);
-
-            // Update local state to reflect the change
-            setResults(prev => prev.map(r =>
-                r.user_id === candidateId ? { ...r, retake_granted: true } : r
-            ));
-        } catch (error: any) {
-            alert('Error: ' + error.message);
-        }
+            const res = await fetch(getApiUrl(`/examiner/assessment/${params.id}/retake`), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ candidate_id: candidateId, examiner_id: user.id }) });
+            if (!res.ok) { const d = await res.json(); throw new Error(d.error || 'Failed to grant retake'); }
+            const d = await res.json(); alert(d.message);
+            setResults(prev => prev.map(r => r.user_id === candidateId ? { ...r, retake_granted: true } : r));
+        } catch (error: any) { alert('Error: ' + error.message); }
     };
 
     const downloadAssessmentReport = () => {
         if (!assessment || results.length === 0) return;
-
-        try {
-            // Prepare data for Excel
-            const reportData = [
-                ['Assessment Report'],
-                ['Title', assessment.title],
-                ['Total Candidates', results.length],
-                ['Generated At', new Date().toLocaleString()],
-                [],
-                ['Candidate Name', 'Email', 'Score', 'Max Score', 'Percentage', 'Attempt', 'Submitted At']
-            ];
-
-            results.forEach(r => {
-                const percentage = Math.round((r.score / r.max_score) * 100);
-                reportData.push([
-                    r.user_name || 'Unknown',
-                    r.user_email || 'N/A',
-                    r.score,
-                    r.max_score,
-                    `${percentage}%`,
-                    r.attempt_number || 1,
-                    new Date(r.graded_at).toLocaleString()
-                ]);
-            });
-
-            // Create workbook and worksheet
-            const wb = XLSX.utils.book_new();
-            const ws = XLSX.utils.aoa_to_sheet(reportData);
-
-            // Add worksheet to workbook
-            XLSX.utils.book_append_sheet(wb, ws, 'Results');
-
-            // Generate Excel file
-            XLSX.writeFile(wb, `${assessment.title}_Full_Report.xlsx`);
-        } catch (error) {
-            console.error('Download failed:', error);
-            alert('Failed to download report.');
-        }
+        const reportData: any[] = [['Assessment Report'], ['Title', assessment.title], ['Total Candidates', results.length], ['Generated At', new Date().toLocaleString()], [], ['Candidate Name', 'Email', 'Score', 'Max Score', 'Percentage', 'Attempt', 'Submitted At']];
+        results.forEach(r => { reportData.push([r.user_name || 'Unknown', r.user_email || 'N/A', r.score, r.max_score, `${Math.round((r.score / r.max_score) * 100)}%`, r.attempt_number || 1, new Date(r.graded_at).toLocaleString()]); });
+        const wb = XLSX.utils.book_new(); const ws = XLSX.utils.aoa_to_sheet(reportData); XLSX.utils.book_append_sheet(wb, ws, 'Results'); XLSX.writeFile(wb, `${assessment.title}_Full_Report.xlsx`);
     };
+
     const downloadIndividualReport = async (result: any) => {
         if (!assessment) return;
-
         try {
-            // Fetch full details for this specific result to get questions/answers
             const res = await fetch(getApiUrl(`/examiner/assessment/${params.id}/result/${result.user_id}`));
             if (!res.ok) throw new Error('Failed to fetch detailed result');
-
             const data = await res.json();
-            // Find the specific attempt if multiple exist
-            const specificResult = data.results.find((r: any) =>
-                new Date(r.timestamp).getTime() === new Date(result.graded_at).getTime()
-            ) || data.results[data.results.length - 1];
-
-            const reportData = [
-                ['Individual Candidate Report'],
-                ['Assessment', assessment.title],
-                ['Candidate Name', result.user_name],
-                ['Email', result.user_email],
-                ['Score', `${result.score}/${result.max_score} (${Math.round((result.score / result.max_score) * 100)}%)`],
-                ['Attempt', result.attempt_number || 1],
-                ['Submitted At', new Date(result.graded_at).toLocaleString()],
-                [],
-                ['Question', 'Candidate Answer', 'Correct Answer', 'Status', 'Points', 'Explanation']
-            ];
-
-            specificResult.result.detailed.forEach((d: any, idx: number) => {
-                reportData.push([
-                    `Q${idx + 1}: ${d.question_text}`,
-                    d.selected_option_text || 'No Answer',
-                    d.correct_option_text,
-                    d.is_correct ? 'Correct' : 'Incorrect',
-                    d.points_awarded,
-                    d.explanation || ''
-                ]);
-            });
-
-            const wb = XLSX.utils.book_new();
-            const ws = XLSX.utils.aoa_to_sheet(reportData);
-
-            // Set column widths
-            ws['!cols'] = [
-                { wch: 50 }, // Question
-                { wch: 30 }, // Candidate Answer
-                { wch: 30 }, // Correct Answer
-                { wch: 10 }, // Status
-                { wch: 10 }, // Points
-                { wch: 50 }  // Explanation
-            ];
-
-            XLSX.utils.book_append_sheet(wb, ws, 'Result');
-            XLSX.writeFile(wb, `${result.user_name.replace(/\s+/g, '_')}_${assessment.title.replace(/\s+/g, '_')}_Report.xlsx`);
-        } catch (error) {
-            console.error('Error downloading individual report:', error);
-            alert('Failed to download individual report');
-        }
+            const specificResult = data.results.find((r: any) => new Date(r.timestamp).getTime() === new Date(result.graded_at).getTime()) || data.results[data.results.length - 1];
+            const reportData: any[] = [['Individual Candidate Report'], ['Assessment', assessment.title], ['Candidate Name', result.user_name], ['Email', result.user_email], ['Score', `${result.score}/${result.max_score} (${Math.round((result.score / result.max_score) * 100)}%)`], ['Attempt', result.attempt_number || 1], ['Submitted At', new Date(result.graded_at).toLocaleString()], [], ['Question', 'Candidate Answer', 'Correct Answer', 'Status', 'Points', 'Explanation']];
+            specificResult.result.detailed.forEach((d: any, idx: number) => { reportData.push([`Q${idx + 1}: ${d.question_text}`, d.selected_option_text || 'No Answer', d.correct_option_text, d.is_correct ? 'Correct' : 'Incorrect', d.points_awarded, d.explanation || '']); });
+            const wb = XLSX.utils.book_new(); const ws = XLSX.utils.aoa_to_sheet(reportData);
+            ws['!cols'] = [{ wch: 50 }, { wch: 30 }, { wch: 30 }, { wch: 10 }, { wch: 10 }, { wch: 50 }];
+            XLSX.utils.book_append_sheet(wb, ws, 'Result'); XLSX.writeFile(wb, `${result.user_name?.replace(/\s+/g, '_')}_${assessment.title.replace(/\s+/g, '_')}_Report.xlsx`);
+        } catch (error) { console.error(error); alert('Failed to download individual report'); }
     };
 
     if (loading) {
-        return (
-            <div className="min-h-screen flex items-center justify-center">
-                <div className="inline-block animate-spin rounded-full h-12 w-12 border-4 border-purple-600 border-t-transparent" />
-            </div>
-        );
+        return (<div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f8fafc' }}>
+            <div style={{ width: 48, height: 48, border: '4px solid #0066b3', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 1s linear infinite' }} />
+            <style>{`@keyframes spin { to { transform: rotate(360deg) } }`}</style>
+        </div>);
     }
-
     if (!assessment) {
-        return (
-            <div className="min-h-screen flex items-center justify-center">
-                <div className="text-center">
-                    <h2 className="text-2xl font-bold text-gray-900 mb-4">Assessment Not Found</h2>
-                    <Link href="/examiner/dashboard" className="text-purple-600 hover:text-purple-700">
-                        Back to Dashboard
-                    </Link>
-                </div>
+        return (<div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f8fafc' }}>
+            <div style={{ textAlign: 'center' }}>
+                <h2 style={{ fontSize: '1.5rem', fontWeight: 700, color: '#0f172a', marginBottom: '1rem' }}>Assessment Not Found</h2>
+                <Link href="/admin" style={{ color: '#0066b3', fontWeight: 600 }}>Back to Dashboard</Link>
             </div>
-        );
+        </div>);
     }
 
     const stats = calculateStats();
+    const COLOR_MAP: Record<string, { bg: string; fg: string }> = { blue: { bg: '#cce7ff', fg: '#0066b3' }, green: { bg: '#ecfdf5', fg: '#059669' }, orange: { bg: '#fff7ed', fg: '#ea580c' }, purple: { bg: '#f5f3ff', fg: '#7c3aed' } };
+    const cardStyle: React.CSSProperties = { background: 'white', borderRadius: '1.25rem', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1), 0 2px 4px -2px rgba(0,0,0,0.1)', border: '1px solid rgba(255,255,255,0.8)', overflow: 'hidden' };
+    const thStyle: React.CSSProperties = { padding: '1rem 1.5rem', textAlign: 'left' as const, fontSize: '0.8125rem', fontWeight: 600, color: '#475569', background: '#f8fafc', borderBottom: '1px solid #e2e8f0' };
+    const tdStyle: React.CSSProperties = { padding: '1rem 1.5rem', fontSize: '0.875rem', borderBottom: '1px solid #f1f5f9' };
 
     return (
-        <div className="min-h-screen relative overflow-hidden bg-gray-50 dark:bg-gray-950">
-            <div className="absolute inset-0 pattern-dots opacity-30" />
-
-            <div className="relative z-10">
-                <div className="bg-white/80 dark:bg-gray-900/80 backdrop-blur-md border-b border-gray-200 dark:border-gray-800 shadow-sm">
-                    <div className="px-6 py-4">
-                        <Link
-                            href="/examiner/dashboard"
-                            className="flex items-center gap-2 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white font-medium mb-2"
-                        >
-                            <ArrowLeft size={20} />
-                            Back to Dashboard
-                        </Link>
-                        <div className="flex items-center justify-between mt-2">
-                            <div className="flex items-center gap-4">
-                                <NextImage
-                                    src="/logo.png"
-                                    alt="GuhaTek Logo"
-                                    width={100}
-                                    height={35}
-                                    className="h-9 w-auto object-contain dark:brightness-0 dark:invert"
-                                    priority
-                                />
-                                <div className="h-8 w-px bg-gray-200 dark:bg-gray-700 mx-2" />
-                                <div>
-                                    <h1 className="text-2xl font-bold text-gray-900 dark:text-white">{assessment.title}</h1>
-                                    {assessment.description && (
-                                        <p className="text-gray-600 dark:text-gray-400 text-sm mt-1">{assessment.description}</p>
-                                    )}
-                                </div>
-                            </div>
-                            <div className="flex gap-3">
-                                <button
-                                    onClick={() => setShowAssignModal(true)}
-                                    className="flex items-center gap-2 px-4 py-2 bg-white dark:bg-gray-800 border-2 border-purple-300 dark:border-purple-700 text-purple-700 dark:text-purple-400 font-semibold rounded-lg hover:bg-purple-50 dark:hover:bg-purple-900/30 transition-colors shadow-sm"
-                                >
-                                    <Users size={18} />
-                                    Assign Candidates
-                                </button>
-                                {user?.role === 'admin' && (
-                                    <button
-                                        onClick={downloadAssessmentReport}
-                                        disabled={results.length === 0}
-                                        className={`flex items-center gap-2 px-4 py-2 font-semibold rounded-lg transition-colors shadow-sm ${results.length === 0
-                                            ? 'bg-gray-100 dark:bg-gray-800 text-gray-400 cursor-not-allowed'
-                                            : 'bg-purple-600 text-white hover:bg-purple-700'
-                                            }`}
-                                    >
-                                        <Download size={18} />
-                                        Download Full Report
-                                    </button>
-                                )}
-                                <ThemeToggle />
-                            </div>
-                        </div>
+        <DashboardLayout userName={user?.name} role={user?.role || 'admin'}>
+            <div style={{ animation: 'fadeIn 0.3s ease', paddingBottom: '2rem' }}>
+                {/* Header */}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
+                    <div>
+                        <h1 style={{ fontSize: '1.875rem', fontWeight: 700, color: '#0f172a', margin: 0 }}>{assessment.title}</h1>
+                        {assessment.description && <p style={{ color: '#64748b', marginTop: '0.25rem' }}>{assessment.description}</p>}
+                    </div>
+                    <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+                        <button onClick={() => setShowAssignModal(true)} style={{
+                            display: 'flex', alignItems: 'center', gap: 8, padding: '0.625rem 1.25rem',
+                            background: 'white', border: '2px solid #0066b3', color: '#0066b3',
+                            fontWeight: 600, fontSize: '0.875rem', borderRadius: '0.75rem', cursor: 'pointer',
+                        }}><Users size={18} /> Assign Candidates</button>
+                        {user?.role === 'admin' && (
+                            <button onClick={downloadAssessmentReport} disabled={results.length === 0} style={{
+                                display: 'flex', alignItems: 'center', gap: 8, padding: '0.625rem 1.25rem',
+                                background: results.length === 0 ? '#f1f5f9' : 'linear-gradient(135deg, #0066b3 0%, #0080cc 50%, #5cc8e6 100%)',
+                                color: results.length === 0 ? '#94a3b8' : 'white', fontWeight: 600, fontSize: '0.875rem',
+                                border: 'none', borderRadius: '0.75rem', cursor: results.length === 0 ? 'not-allowed' : 'pointer',
+                                boxShadow: results.length === 0 ? 'none' : '0 4px 15px rgba(0,102,179,0.35)',
+                            }}><Download size={18} /> Download Full Report</button>
+                        )}
                     </div>
                 </div>
 
-                <div className="max-w-7xl mx-auto px-6 py-12">
-                    <div className="grid md:grid-cols-4 gap-6 mb-12">
-                        <div className="card-premium p-6">
-                            <div className="flex items-center gap-3 mb-2">
-                                <BookOpen className="text-purple-600" size={20} />
-                                <span className="text-sm font-semibold text-gray-600 dark:text-gray-400">Questions</span>
+                {/* Stats */}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '1.5rem', marginBottom: '2rem' }}>
+                    {[
+                        { icon: BookOpen, label: 'Questions', value: assessment.questions.length, color: 'purple' },
+                        { icon: Users, label: 'Assigned', value: assessment.assigned_to.length, color: 'blue' },
+                        { icon: Award, label: 'Completed', value: results.length, color: 'green' },
+                        { icon: Clock, label: 'Duration', value: `${assessment.duration_minutes || 30}m`, color: 'orange' },
+                    ].map(s => {
+                        const Icon = s.icon; const clr = COLOR_MAP[s.color];
+                        return (
+                            <div key={s.label} style={{ ...cardStyle, padding: '1.5rem' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8 }}>
+                                    <Icon size={20} style={{ color: clr.fg }} />
+                                    <span style={{ fontSize: '0.8125rem', fontWeight: 600, color: '#64748b' }}>{s.label}</span>
+                                </div>
+                                <div style={{ fontSize: '2rem', fontWeight: 700, color: '#0f172a' }}>{s.value}</div>
                             </div>
-                            <div className="text-3xl font-bold text-gray-900 dark:text-white">{assessment.questions.length}</div>
-                        </div>
+                        );
+                    })}
+                </div>
 
-                        <div className="card-premium p-6">
-                            <div className="flex items-center gap-3 mb-2">
-                                <Users className="text-blue-600" size={20} />
-                                <span className="text-sm font-semibold text-gray-600 dark:text-gray-400">Assigned</span>
-                            </div>
-                            <div className="text-3xl font-bold text-gray-900 dark:text-white">{assessment.assigned_to.length}</div>
-                        </div>
-
-                        <div className="card-premium p-6">
-                            <div className="flex items-center gap-3 mb-2">
-                                <Award className="text-green-600" size={20} />
-                                <span className="text-sm font-semibold text-gray-600 dark:text-gray-400">Completed</span>
-                            </div>
-                            <div className="text-3xl font-bold text-gray-900 dark:text-white">{results.length}</div>
-                        </div>
-
-                        <div className="card-premium p-6">
-                            <div className="flex items-center gap-3 mb-2">
-                                <Clock className="text-orange-600" size={20} />
-                                <span className="text-sm font-semibold text-gray-600 dark:text-gray-400">Duration</span>
-                            </div>
-                            <div className="text-3xl font-bold text-gray-900 dark:text-white">{assessment.duration_minutes || 30}m</div>
+                {/* Performance Stats (Admin only) */}
+                {results.length > 0 && user?.role === 'admin' && (
+                    <div style={{ ...cardStyle, padding: '2rem', marginBottom: '2rem' }}>
+                        <h2 style={{ fontSize: '1.125rem', fontWeight: 700, color: '#0f172a', marginBottom: '1.5rem', marginTop: 0 }}>Performance Statistics</h2>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '1.5rem', textAlign: 'center' }}>
+                            <div><div style={{ fontSize: '2.5rem', fontWeight: 700, color: '#0066b3', marginBottom: 4 }}>{stats.avgScore}%</div><div style={{ fontSize: '0.875rem', color: '#64748b' }}>Average Score</div></div>
+                            <div><div style={{ fontSize: '2.5rem', fontWeight: 700, color: '#059669', marginBottom: 4 }}>{stats.highScore}%</div><div style={{ fontSize: '0.875rem', color: '#64748b' }}>Highest Score</div></div>
+                            <div><div style={{ fontSize: '2.5rem', fontWeight: 700, color: '#ea580c', marginBottom: 4 }}>{stats.lowScore}%</div><div style={{ fontSize: '0.875rem', color: '#64748b' }}>Lowest Score</div></div>
                         </div>
                     </div>
+                )}
 
-                    {results.length > 0 && user?.role === 'admin' && (
-                        <div className="card-premium p-8 mb-12">
-                            <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-6">Performance Statistics</h2>
-                            <div className="grid md:grid-cols-3 gap-6">
-                                <div className="text-center">
-                                    <div className="text-4xl font-bold text-blue-600 mb-2">{stats.avgScore}%</div>
-                                    <div className="text-sm text-gray-600 dark:text-gray-400">Average Score</div>
-                                </div>
-                                <div className="text-center">
-                                    <div className="text-4xl font-bold text-green-600 mb-2">{stats.highScore}%</div>
-                                    <div className="text-sm text-gray-600 dark:text-gray-400">Highest Score</div>
-                                </div>
-                                <div className="text-center">
-                                    <div className="text-4xl font-bold text-orange-600 mb-2">{stats.lowScore}%</div>
-                                    <div className="text-sm text-gray-600 dark:text-gray-400">Lowest Score</div>
-                                </div>
-                            </div>
+                {/* Submission Results */}
+                <div style={cardStyle}>
+                    <div style={{ padding: '1.5rem', borderBottom: '1px solid #e2e8f0' }}>
+                        <h2 style={{ fontSize: '1.125rem', fontWeight: 700, color: '#0f172a', margin: 0 }}>Submission Results</h2>
+                    </div>
+                    {results.length === 0 ? (
+                        <div style={{ padding: '3rem', textAlign: 'center' }}>
+                            <TrendingUp size={48} style={{ color: '#cbd5e1', margin: '0 auto 16px', display: 'block' }} />
+                            <p style={{ color: '#64748b' }}>No submissions yet</p>
                         </div>
+                    ) : (
+                        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                            <thead>
+                                <tr>
+                                    <th style={thStyle}>Candidate</th><th style={thStyle}>Score</th>
+                                    <th style={thStyle}>Percentage</th><th style={thStyle}>Submitted</th><th style={thStyle}>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {results.map((r) => {
+                                    const pct = Math.round((r.score / r.max_score) * 100);
+                                    return (
+                                        <tr key={`${r.user_id}_${r.graded_at}`}>
+                                            <td style={{ ...tdStyle, fontWeight: 600, color: '#0f172a' }}>
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                                    {r.user_name || `Unknown User (${r.user_id.slice(0, 8)})`}
+                                                    {r.is_reattempt && <span style={{ padding: '2px 8px', background: '#f5f3ff', color: '#7c3aed', fontSize: '0.7rem', fontWeight: 700, borderRadius: 9999, border: '1px solid #e9d5ff' }}>Attempt {r.attempt_number}</span>}
+                                                </div>
+                                            </td>
+                                            <td style={{ ...tdStyle, color: '#64748b' }}>{r.score}/{r.max_score}</td>
+                                            <td style={tdStyle}>
+                                                <span style={{
+                                                    padding: '4px 12px', borderRadius: 9999, fontSize: '0.8rem', fontWeight: 600,
+                                                    background: pct >= 80 ? '#ecfdf5' : pct >= 60 ? '#cce7ff' : pct >= 40 ? '#fff7ed' : '#fef2f2',
+                                                    color: pct >= 80 ? '#059669' : pct >= 60 ? '#0066b3' : pct >= 40 ? '#ea580c' : '#dc2626',
+                                                }}>{pct}%</span>
+                                            </td>
+                                            <td style={{ ...tdStyle, color: '#64748b' }}>{formatDate(r.graded_at)}</td>
+                                            <td style={tdStyle}>
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                                    {user?.role === 'admin' && (<>
+                                                        <Link href={`/examiner/assessment/${params.id}/result/${r.user_id}`} style={{
+                                                            padding: '4px 10px', background: '#f5f3ff', color: '#7c3aed', fontSize: '0.8rem', fontWeight: 700, borderRadius: 6, textDecoration: 'none',
+                                                        }}>View Details</Link>
+                                                        <button onClick={() => downloadIndividualReport(r)} style={{
+                                                            padding: '4px 6px', background: '#cce7ff', color: '#0066b3', border: 'none', borderRadius: 6, cursor: 'pointer',
+                                                        }}><Download size={14} /></button>
+                                                    </>)}
+                                                    {(!r.attempt_number || r.attempt_number === Math.max(...results.filter(x => x.user_id === r.user_id).map(x => x.attempt_number || 1))) && (
+                                                        <button onClick={() => handleGrantRetake(r.user_id, r.user_name || `User ${r.user_id.slice(0, 8)}`)} disabled={r.retake_granted} style={{
+                                                            display: 'flex', alignItems: 'center', gap: 6, padding: '4px 10px', fontSize: '0.8rem', fontWeight: 600, borderRadius: 6, border: 'none', cursor: r.retake_granted ? 'not-allowed' : 'pointer',
+                                                            background: r.retake_granted ? '#f1f5f9' : '#ecfdf5', color: r.retake_granted ? '#94a3b8' : '#059669',
+                                                        }}><Award size={14} /> {r.retake_granted ? 'Granted' : 'Grant Retake'}</button>
+                                                    )}
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
                     )}
-
-
-
-                    <div className="card-premium overflow-hidden mb-12">
-                        <div className="p-6 border-b border-gray-200 dark:border-gray-800">
-                            <h2 className="text-xl font-bold text-gray-900 dark:text-white">Submission Results</h2>
-                        </div>
-                        {results.length === 0 ? (
-                            <div className="p-12 text-center">
-                                <TrendingUp className="mx-auto text-gray-400 mb-4" size={48} />
-                                <p className="text-gray-600 dark:text-gray-400">No submissions yet</p>
-                            </div>
-                        ) : (
-                            <table className="w-full">
-                                <thead className="bg-gray-50 dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700">
-                                    <tr>
-                                        <th className="px-6 py-4 text-left text-sm font-semibold text-gray-700 dark:text-gray-300">Candidate</th>
-                                        <th className="px-6 py-4 text-left text-sm font-semibold text-gray-700 dark:text-gray-300">Score</th>
-                                        <th className="px-6 py-4 text-left text-sm font-semibold text-gray-700 dark:text-gray-300">Percentage</th>
-                                        <th className="px-6 py-4 text-left text-sm font-semibold text-gray-700 dark:text-gray-300">Submitted</th>
-                                        <th className="px-6 py-4 text-left text-sm font-semibold text-gray-700 dark:text-gray-300">Actions</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
-                                    {results.map((result) => {
-                                        const percentage = Math.round((result.score / result.max_score) * 100);
-                                        const uniqueKey = `${result.user_id}_${result.graded_at}`;
-                                        return (
-                                            <tr key={uniqueKey} className="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors">
-                                                <td className="px-6 py-4 text-gray-900 dark:text-white font-medium">
-                                                    <div className="flex items-center gap-2">
-                                                        <span className="font-semibold">
-                                                            {result.user_name || `Unknown User (${result.user_id.slice(0, 8)})`}
-                                                        </span>
-                                                        {result.is_reattempt && (
-                                                            <span className="px-2 py-0.5 bg-purple-100 text-purple-700 text-xs font-bold rounded-full border border-purple-200">
-                                                                Attempt {result.attempt_number}
-                                                            </span>
-                                                        )}
-                                                    </div>
-                                                </td>
-                                                <td className="px-6 py-4 text-gray-600 dark:text-gray-400">
-                                                    {result.score}/{result.max_score}
-                                                </td>
-                                                <td className="px-6 py-4">
-                                                    <span className={`px-3 py-1 rounded-full text-sm font-semibold ${percentage >= 80 ? 'bg-green-100 text-green-700' :
-                                                        percentage >= 60 ? 'bg-blue-100 text-blue-700' :
-                                                            percentage >= 40 ? 'bg-orange-100 text-orange-700' :
-                                                                'bg-red-100 text-red-700'
-                                                        }`}>
-                                                        {percentage}%
-                                                    </span>
-                                                </td>
-                                                <td className="px-6 py-4 text-gray-600 dark:text-gray-400">{formatDate(result.graded_at)}</td>
-                                                <td className="px-6 py-4">
-                                                    <div className="flex items-center gap-2">
-                                                        {user?.role === 'admin' && (
-                                                            <>
-                                                                <Link
-                                                                    href={`/examiner/assessment/${params.id}/result/${result.user_id}`}
-                                                                    className="px-3 py-1 bg-purple-50 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400 hover:bg-purple-100 dark:hover:bg-purple-900/50 rounded-md text-sm font-bold transition-colors"
-                                                                >
-                                                                    View Details
-                                                                </Link>
-                                                                <button
-                                                                    onClick={() => downloadIndividualReport(result)}
-                                                                    className="p-1.5 bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/50 rounded-md transition-colors"
-                                                                    title="Download Individual Report"
-                                                                >
-                                                                    <Download size={16} />
-                                                                </button>
-                                                            </>
-                                                        )}
-                                                        {(!result.attempt_number || result.attempt_number === Math.max(...results.filter(r => r.user_id === result.user_id).map(r => r.attempt_number || 1))) ? (
-                                                            <button
-                                                                onClick={() => handleGrantRetake(result.user_id, result.user_name || `User ${result.user_id.slice(0, 8)}`)}
-                                                                disabled={result.retake_granted}
-                                                                className={`px-3 py-1 font-semibold rounded-md transition-colors flex items-center gap-2 text-sm ${result.retake_granted
-                                                                    ? 'bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400 cursor-not-allowed'
-                                                                    : 'bg-green-100 dark:bg-green-900/30 hover:bg-green-200 dark:hover:bg-green-900/50 text-green-700 dark:text-green-400'
-                                                                    }`}
-                                                            >
-                                                                <Award size={14} />
-                                                                {result.retake_granted ? 'Granted' : 'Grant Retake'}
-                                                            </button>
-                                                        ) : (
-                                                            <span className="text-gray-400 dark:text-gray-500 font-medium">-</span>
-                                                        )}
-                                                    </div>
-                                                </td>
-                                            </tr>
-                                        );
-                                    })}
-                                </tbody>
-                            </table>
-                        )}
-                    </div>
-
-
                 </div>
             </div>
 
-            {/* Assign Candidates Modal */}
+            {/* Assign Modal */}
             {showAssignModal && (
-                <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-6">
-                    <div className="card-premium p-8 max-w-2xl w-full animate-scale-in">
-                        <div className="flex justify-between items-center mb-6">
-                            <h2 className="text-2xl font-bold text-gray-900 dark:text-white flex items-center gap-2">
-                                <Users className="text-purple-600" />
-                                Assign Candidates
+                <div style={{ position: 'fixed', inset: 0, zIndex: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(4px)' }}>
+                    <div style={{ background: 'white', borderRadius: '1.25rem', padding: '2rem', maxWidth: 640, width: '90%', boxShadow: '0 25px 50px -12px rgba(0,0,0,0.25)' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
+                            <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#0f172a', margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+                                <Users size={20} color="#0066b3" /> Assign Candidates
                             </h2>
-                            <button
-                                onClick={() => setShowAssignModal(false)}
-                                className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
-                            >
-                                <XCircle size={24} />
-                            </button>
+                            <button onClick={() => setShowAssignModal(false)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#94a3b8' }}><XCircle size={24} /></button>
                         </div>
-
-                        <div className="mb-6">
-                            <p className="text-gray-600 dark:text-gray-400 mb-4">Select candidates to assign to this assessment.</p>
-                            <div className="grid md:grid-cols-2 gap-3 max-h-96 overflow-y-auto p-1">
-                                {allCandidates.map((candidate) => (
-                                    <label
-                                        key={candidate.id}
-                                        className={`flex items-center gap-3 p-4 rounded-xl border-2 cursor-pointer transition-all ${selectedCandidates.includes(candidate.id)
-                                            ? 'border-purple-500 bg-purple-50 dark:bg-purple-900/30'
-                                            : 'border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-600'
-                                            }`}
-                                    >
-                                        <input
-                                            type="checkbox"
-                                            checked={selectedCandidates.includes(candidate.id)}
-                                            onChange={() => toggleCandidate(candidate.id)}
-                                            className="w-5 h-5 text-purple-600 rounded focus:ring-purple-500"
-                                        />
-                                        <div>
-                                            <div className="font-semibold text-gray-900 dark:text-white">{candidate.name}</div>
-                                            <div className="text-sm text-gray-500 dark:text-gray-400">{candidate.email}</div>
-                                        </div>
-                                    </label>
-                                ))}
-                            </div>
+                        <p style={{ color: '#64748b', fontSize: '0.875rem', marginBottom: '1rem' }}>Select candidates to assign to this assessment.</p>
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem', maxHeight: 300, overflowY: 'auto', marginBottom: '1.5rem' }}>
+                            {allCandidates.map(c => (
+                                <label key={c.id} style={{
+                                    display: 'flex', alignItems: 'center', gap: 12, padding: '0.75rem 1rem',
+                                    borderRadius: '0.75rem', border: `2px solid ${selectedCandidates.includes(c.id) ? '#0066b3' : '#e2e8f0'}`,
+                                    background: selectedCandidates.includes(c.id) ? '#eff6ff' : 'white', cursor: 'pointer',
+                                }}>
+                                    <input type="checkbox" checked={selectedCandidates.includes(c.id)} onChange={() => toggleCandidate(c.id)} style={{ width: 18, height: 18, accentColor: '#0066b3' }} />
+                                    <div><div style={{ fontWeight: 600, color: '#0f172a', fontSize: '0.875rem' }}>{c.name}</div><div style={{ fontSize: '0.75rem', color: '#94a3b8' }}>{c.email}</div></div>
+                                </label>
+                            ))}
                         </div>
-
-                        <div className="flex gap-3">
-                            <button
-                                onClick={() => setShowAssignModal(false)}
-                                className="flex-1 px-4 py-3 bg-white dark:bg-gray-800 border-2 border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 font-semibold rounded-xl hover:bg-gray-50 dark:hover:bg-gray-700 transition-all"
-                            >
-                                Cancel
-                            </button>
-                            <button
-                                onClick={handleUpdateAssignments}
-                                disabled={updatingAssignments}
-                                className="flex-1 px-4 py-3 btn-gradient font-semibold rounded-xl shadow-lg disabled:opacity-50 flex items-center justify-center gap-2"
-                            >
-                                {updatingAssignments ? (
-                                    <>
-                                        <Loader2 className="animate-spin" size={20} />
-                                        Updating...
-                                    </>
-                                ) : (
-                                    'Save Assignments'
-                                )}
-                            </button>
+                        <div style={{ display: 'flex', gap: '0.75rem' }}>
+                            <button onClick={() => setShowAssignModal(false)} style={{
+                                flex: 1, padding: '0.75rem', background: 'white', border: '2px solid #e2e8f0',
+                                borderRadius: '0.75rem', fontWeight: 600, color: '#475569', cursor: 'pointer',
+                            }}>Cancel</button>
+                            <button onClick={handleUpdateAssignments} disabled={updatingAssignments} style={{
+                                flex: 1, padding: '0.75rem', background: 'linear-gradient(135deg, #0066b3 0%, #0080cc 50%, #5cc8e6 100%)',
+                                color: 'white', border: 'none', borderRadius: '0.75rem', fontWeight: 700, cursor: 'pointer',
+                                boxShadow: '0 4px 15px rgba(0,102,179,0.35)', opacity: updatingAssignments ? 0.5 : 1,
+                                display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+                            }}>{updatingAssignments ? <><Loader2 size={18} style={{ animation: 'spin 1s linear infinite' }} /> Updating...</> : 'Save Assignments'}</button>
                         </div>
                     </div>
                 </div>
             )}
-        </div>
+
+            <style>{`
+                @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+                @keyframes spin { to { transform: rotate(360deg) } }
+            `}</style>
+        </DashboardLayout>
     );
 }

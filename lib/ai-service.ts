@@ -46,19 +46,22 @@ function parseCSVContent(content: string): QuestionWithAnswer[] {
     const questions: QuestionWithAnswer[] = [];
 
     results.data.forEach((rawRow: any) => {
-        // Normalize keys (handle spaces and case sensitivity from Excel)
+        // Normalize keys (handle spaces, case, and dots from various formats)
         const row: any = {};
         Object.keys(rawRow).forEach(key => {
-            row[key.trim().toLowerCase().replace(/\s+/g, '_')] = rawRow[key];
+            const normalizedKey = key.trim().toLowerCase()
+                .replace(/\s+/g, '_')
+                .replace(/[\.\(\)]/g, '');
+            row[normalizedKey] = rawRow[key];
         });
 
         // Map normalized keys to our expected format
-        const qText = row.question || row.text || row.q;
-        const optA = row.option_a || row.optiona || row.a;
-        const optB = row.option_b || row.optionb || row.b;
-        const optC = row.option_c || row.optionc || row.c;
-        const optD = row.option_d || row.optiond || row.d;
-        const answer = (row.answer || row.correct || '').toString().trim().toUpperCase();
+        const qText = row.question || row.text || row.q || row.question_text;
+        const optA = row.option_a || row.optiona || row.a || row.option_1;
+        const optB = row.option_b || row.optionb || row.b || row.option_2;
+        const optC = row.option_c || row.optionc || row.c || row.option_3;
+        const optD = row.option_d || row.optiond || row.d || row.option_4;
+        const answer = (row.answer || row.correct || row.correct_option || row.ans || '').toString().trim().toUpperCase();
 
         if (qText && qText.toString().trim().length > 0) {
             questions.push({
@@ -71,7 +74,7 @@ function parseCSVContent(content: string): QuestionWithAnswer[] {
                     { id: 'D', text: (optD || '').toString().trim() },
                 ].filter(o => o.text.length > 0),
                 correct_option_id: ['A', 'B', 'C', 'D'].includes(answer) ? answer : 'A',
-                meta: { source_file: 'uploaded_csv', difficulty: 'medium' }
+                meta: { source_file: 'uploaded_file', difficulty: 'medium' }
             });
         }
     });

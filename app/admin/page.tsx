@@ -1,257 +1,227 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Assessment, User } from '@/types';
-import { BarChart3, Users, Clock, Home, Activity, Plus, BookOpen, Calendar, ChevronRight, LogOut, Trash2 } from 'lucide-react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import NextImage from 'next/image';
+import Link from 'next/link';
+import { ClipboardCheck, FileText, UserCheck, BarChart3, Clock, ChevronRight, Calendar, BookOpen, Plus, ChevronDown, Trash2 } from 'lucide-react';
 import { getApiUrl } from '@/lib/api-utils';
-import { ThemeToggle } from '@/components/ThemeToggle';
+import DashboardLayout from '@/components/DashboardLayout';
+
+interface User { id: string; name: string; email: string; role: string; }
+interface AssessmentItem { id: string; title: string; description?: string; created_at: string; assigned_to: string[]; questions_count: number; }
+
+const COLOR_MAP: Record<string, { bg: string; fg: string }> = {
+    blue: { bg: '#cce7ff', fg: '#0066b3' },
+    green: { bg: '#ecfdf5', fg: '#059669' },
+    orange: { bg: '#fff7ed', fg: '#ea580c' },
+    purple: { bg: '#f5f3ff', fg: '#7c3aed' },
+};
 
 export default function AdminDashboard() {
     const router = useRouter();
-    const [assessments, setAssessments] = useState<Assessment[]>([]);
-    const [loading, setLoading] = useState(true);
     const [currentUser, setCurrentUser] = useState<User | null>(null);
+    const [assessments, setAssessments] = useState<AssessmentItem[]>([]);
+    const [visibleAssessments, setVisibleAssessments] = useState<AssessmentItem[]>([]);
+    const [showAll, setShowAll] = useState(false);
+    const [loading, setLoading] = useState(true);
+    const [stats, setStats] = useState({ total: 0, participants: 0, avgScore: 0 });
 
     useEffect(() => {
         const storedUser = localStorage.getItem('user');
-        if (!storedUser) {
-            router.push('/');
-            return;
-        }
-
+        if (!storedUser) { router.push('/'); return; }
         const parsedUser = JSON.parse(storedUser);
-        if (parsedUser.role !== 'admin') {
-            router.push('/');
-            return;
-        }
+        if (parsedUser.role !== 'admin') { router.push('/'); return; }
         setCurrentUser(parsedUser);
-
-        const fetchAssessments = async () => {
-            try {
-                const res = await fetch(getApiUrl('/admin/assessments')); // Fetch all assessments
-                if (!res.ok) throw new Error('Failed to load');
-                const data = await res.json();
-                setAssessments(data.assessments || []);
-            } catch (error) {
-                console.error(error);
-            } finally {
-                setLoading(false);
-            }
-        };
-
-        fetchAssessments();
+        fetchData(parsedUser.id);
     }, [router]);
 
-    const handleDeleteAssessment = async (e: React.MouseEvent, assessmentId: string, assessmentTitle: string) => {
-        e.preventDefault();
-        e.stopPropagation();
-
-        if (!confirm(`Are you sure you want to delete the assessment "${assessmentTitle}"? This action cannot be undone.`)) {
-            return;
-        }
-
+    const fetchData = async (userId: string) => {
         try {
-            const res = await fetch(getApiUrl(`/assessments/${assessmentId}/delete`), {
-                method: 'DELETE',
-            });
-
-            if (!res.ok) {
-                const errorData = await res.json().catch(() => ({}));
-                throw new Error(errorData.error || 'Failed to delete assessment');
-            }
-
-            // Refresh the list
-            const updatedRes = await fetch(getApiUrl('/admin/assessments'));
-            if (updatedRes.ok) {
-                const data = await updatedRes.json();
+            const res = await fetch(getApiUrl('/admin/assessments'));
+            if (res.ok) {
+                const data = await res.json();
                 setAssessments(data.assessments || []);
+                setStats({
+                    total: data.assessments?.length || 0,
+                    participants: data.totalCandidates || 0,
+                    avgScore: data.avgScore || 0,
+                });
             }
-
-            alert('Assessment deleted successfully');
-        } catch (error: any) {
-            console.error('Delete Error:', error);
-            alert(`Error deleting assessment: ${error.message || 'Unknown error occurred'}`);
-        }
+        } catch (e) { console.error('Error fetching assessments:', e); }
+        finally { setLoading(false); }
     };
 
-    const handleLogout = () => {
-        localStorage.removeItem('user');
-        router.push('/');
+    useEffect(() => {
+        setVisibleAssessments(showAll ? assessments : assessments.slice(0, 5));
+    }, [assessments, showAll]);
+
+    const handleDelete = async (id: string) => {
+        if (!confirm('Are you sure you want to delete this assessment?')) return;
+        try {
+            const res = await fetch(getApiUrl(`/assessments/${id}/delete`), { method: 'DELETE' });
+            if (res.ok) setAssessments(prev => prev.filter(a => a.id !== id));
+        } catch (e) { console.error(e); }
     };
 
-    const formatDate = (dateString: string) => {
-        return new Date(dateString).toLocaleDateString('en-US', {
-            month: 'short',
-            day: 'numeric',
-            year: 'numeric'
-        });
-    };
+    const formatDate = (d: string) =>
+        new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 
-    return (
-        <div className="min-h-screen relative overflow-hidden bg-gray-50 dark:bg-gray-950">
-            <div className="absolute inset-0 pattern-dots opacity-30" />
-
-            <div className="relative z-10">
-                {/* Header */}
-                <div className="bg-white/80 dark:bg-gray-900/80 backdrop-blur-md border-b border-gray-200 dark:border-gray-800 shadow-sm sticky top-0 z-20">
-                    <div className="px-6 py-4">
-                        <div className="flex justify-between items-center">
-                            <div className="flex items-center gap-4">
-                                <NextImage
-                                    src="/logo.png"
-                                    alt="GuhaTek Logo"
-                                    width={120}
-                                    height={40}
-                                    className="h-10 w-auto object-contain dark:brightness-0 dark:invert"
-                                    priority
-                                />
-                                <div className="h-8 w-px bg-gray-200 dark:bg-gray-700 mx-2" />
-                                <div>
-                                    <div className="flex items-center gap-2">
-                                        <h1 className="text-xl font-bold text-gray-900 dark:text-white">VinavalAI</h1>
-                                        <span className="text-gray-400 dark:text-gray-600">•</span>
-                                        <span className="text-sm text-gray-600 dark:text-gray-400">Assessment Portal</span>
-                                    </div>
-                                    <p className="text-xs text-gray-500 dark:text-gray-400">Welcome back, {currentUser?.name}</p>
-                                </div>
-                            </div>
-                            <div className="flex items-center gap-3">
-                                <Link
-                                    href="/examiner/create"
-                                    className="px-4 py-2 btn-gradient text-sm font-semibold rounded-lg shadow-md flex items-center gap-2"
-                                >
-                                    <Plus size={18} />
-                                    Create Assessment
-                                </Link>
-                                <Link
-                                    href="/admin/learning"
-                                    className="px-4 py-2 bg-white dark:bg-gray-800 border border-green-200 dark:border-green-700 text-green-700 dark:text-green-400 text-sm font-semibold rounded-lg hover:bg-green-50 dark:hover:bg-green-900/30 transition-all flex items-center gap-2 shadow-sm"
-                                >
-                                    <BookOpen size={18} />
-                                    Learning Resources
-                                </Link>
-                                <Link
-                                    href="/admin/users"
-                                    className="px-4 py-2 bg-white dark:bg-gray-800 border border-purple-200 dark:border-purple-700 text-purple-700 dark:text-purple-400 text-sm font-semibold rounded-lg hover:bg-purple-50 dark:hover:bg-purple-900/30 transition-all flex items-center gap-2 shadow-sm"
-                                >
-                                    <Users size={18} />
-                                    Manage Users
-                                </Link>
-                                <div className="flex items-center gap-4">
-                                    <ThemeToggle />
-                                    <button
-                                        onClick={handleLogout}
-                                        className="px-4 py-2 bg-white dark:bg-gray-800 border-2 border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 font-semibold rounded-xl hover:bg-gray-50 dark:hover:bg-gray-700 transition-all flex items-center gap-2"
-                                    >
-                                        <LogOut size={18} />
-                                        Logout
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <div className="max-w-7xl mx-auto px-6 py-12">
-                    <div className="flex items-center justify-between mb-8">
-                        <div>
-                            <h2 className="text-2xl font-bold text-gray-900 dark:text-white">All Assessments</h2>
-                            <p className="text-gray-600 dark:text-gray-400">Overview of all tests in the system</p>
-                        </div>
-                        <div className="flex gap-4">
-                            <div className="bg-white dark:bg-gray-800 px-4 py-2 rounded-lg border border-gray-200 dark:border-gray-700 shadow-sm">
-                                <span className="text-sm text-gray-500 dark:text-gray-400 mr-2">Total:</span>
-                                <span className="font-bold text-gray-900 dark:text-white">{assessments.length}</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    {loading ? (
-                        <div className="text-center py-20">
-                            <div className="inline-block animate-spin rounded-full h-12 w-12 border-4 border-purple-600 border-t-transparent mb-4" />
-                            <p className="text-gray-500 dark:text-gray-400">Loading assessments...</p>
-                        </div>
-                    ) : assessments.length === 0 ? (
-                        <div className="card-premium p-20 text-center">
-                            <div className="w-20 h-20 bg-purple-100 rounded-3xl flex items-center justify-center mx-auto mb-6">
-                                <BookOpen size={40} className="text-purple-600" />
-                            </div>
-                            <h3 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">No Assessments Yet</h3>
-                            <p className="text-gray-600 dark:text-gray-400 mb-8 max-w-md mx-auto">Start by creating your first assessment using AI or by uploading a document.</p>
-                            <Link href="/examiner/create" className="inline-flex px-8 py-3 btn-gradient font-bold rounded-xl shadow-lg">
-                                <Plus size={20} className="mr-2" />
-                                Create First Assessment
-                            </Link>
-                        </div>
-                    ) : (
-                        <div className="grid gap-4">
-                            {assessments.map((assessment) => (
-                                <Link
-                                    key={assessment.assessment_id}
-                                    href={`/examiner/assessment/${assessment.assessment_id}`}
-                                    className="group"
-                                >
-                                    <div className="card-premium p-6 hover:border-purple-300 transition-all flex items-center justify-between">
-                                        <div className="flex items-center gap-6">
-                                            <div className="w-14 h-14 bg-gray-50 dark:bg-gray-800 rounded-2xl flex items-center justify-center group-hover:bg-purple-50 dark:group-hover:bg-purple-900/30 transition-colors">
-                                                <BookOpen className="text-gray-400 dark:text-gray-500 group-hover:text-purple-600 dark:group-hover:text-purple-400" size={28} />
-                                            </div>
-                                            <div>
-                                                <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-1 group-hover:text-purple-700 dark:group-hover:text-purple-400 transition-colors">
-                                                    {assessment.title}
-                                                </h3>
-                                                <div className="flex items-center gap-4 text-sm text-gray-500 dark:text-gray-400">
-                                                    <span className="flex items-center gap-1">
-                                                        <Calendar size={14} />
-                                                        {formatDate(assessment.created_at)}
-                                                    </span>
-                                                    <span className="flex items-center gap-1">
-                                                        <Users size={14} />
-                                                        {assessment.assigned_to?.length || 0} Candidates
-                                                    </span>
-                                                    <span className="flex items-center gap-1">
-                                                        <Clock size={14} />
-                                                        {assessment.duration_minutes || 30}m
-                                                    </span>
-                                                    {assessment.difficulty && (
-                                                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${assessment.difficulty === 'hard' ? 'bg-red-100 text-red-600' :
-                                                            assessment.difficulty === 'medium' ? 'bg-yellow-100 text-yellow-600' :
-                                                                'bg-green-100 text-green-600'
-                                                            }`}>
-                                                            {assessment.difficulty}
-                                                        </span>
-                                                    )}
-                                                </div>
-                                            </div>
-                                        </div>
-                                        <div className="flex items-center gap-4">
-                                            <div className="text-right mr-4 hidden md:block">
-                                                <div className="text-sm font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider">Status</div>
-                                                <div className="text-green-600 dark:text-green-400 font-bold">Active</div>
-                                            </div>
-                                            <div className="flex items-center gap-2">
-                                                <button
-                                                    onClick={(e) => handleDeleteAssessment(e, assessment.assessment_id, assessment.title)}
-                                                    className="w-10 h-10 rounded-xl bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-400 flex items-center justify-center hover:bg-red-600 hover:text-white transition-all shadow-sm"
-                                                    title="Delete Assessment"
-                                                >
-                                                    <Trash2 size={18} />
-                                                </button>
-                                                <div className="w-10 h-10 rounded-xl bg-gray-100 dark:bg-gray-800 flex items-center justify-center group-hover:bg-purple-600 group-hover:text-white transition-all shadow-sm">
-                                                    <ChevronRight size={20} />
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </Link>
-                            ))}
-                        </div>
-                    )}
+    if (loading || !currentUser) {
+        return (
+            <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f8fafc' }}>
+                <div style={{ textAlign: 'center' }}>
+                    <div style={{ width: 48, height: 48, border: '4px solid #0066b3', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 1s linear infinite', margin: '0 auto 16px' }} />
+                    <p style={{ color: '#64748b' }}>Loading dashboard…</p>
+                    <style>{`@keyframes spin { to { transform: rotate(360deg) } }`}</style>
                 </div>
             </div>
-        </div>
+        );
+    }
+
+    const STAT_CARDS = [
+        { icon: FileText, value: String(stats.total), label: 'Active Assessments', color: 'orange' },
+        { icon: UserCheck, value: String(stats.participants), label: 'Total Participants', color: 'blue' },
+        { icon: BarChart3, value: stats.avgScore > 0 ? `${Math.round(stats.avgScore)}%` : '-', label: 'Average Score', color: 'green' },
+        { icon: Clock, value: '-', label: 'Avg. Completion Time', color: 'purple' },
+    ];
+
+    return (
+        <DashboardLayout userName={currentUser.name} role="admin">
+            <div style={{ animation: 'fadeIn 0.3s ease', paddingBottom: '2rem' }}>
+                {/* ── Page Header ── */}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
+                    <div>
+                        <h1 style={{ fontSize: '1.875rem', fontWeight: 700, color: '#0f172a', margin: 0 }}>
+                            Assessment Portal Dashboard
+                        </h1>
+                        <p style={{ color: '#64748b', marginTop: '0.25rem' }}>
+                            Welcome back, {currentUser.name}. Track and manage participant assessments.
+                        </p>
+                    </div>
+                    <Link href="/examiner/create" style={{
+                        display: 'inline-flex', alignItems: 'center', gap: 8,
+                        padding: '0.625rem 1.25rem',
+                        background: 'linear-gradient(135deg, #0066b3 0%, #0080cc 50%, #5cc8e6 100%)',
+                        color: 'white', fontWeight: 600, fontSize: '0.875rem',
+                        borderRadius: '0.75rem', textDecoration: 'none',
+                        boxShadow: '0 4px 15px rgba(0,102,179,0.35)',
+                    }}>
+                        <Plus size={18} /> Create Assessment
+                    </Link>
+                </div>
+
+                {/* ── Stats Grid ── */}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1.5rem', marginBottom: '2rem' }}>
+                    {STAT_CARDS.map((card, idx) => {
+                        const Icon = card.icon;
+                        const clr = COLOR_MAP[card.color] || COLOR_MAP.blue;
+                        return (
+                            <div key={`admin-stat-${idx}-${card.label.replace(/\s+/g, '-')}`} className="stat-card-hover" style={{
+                                background: 'white', borderRadius: '1.25rem', padding: '1.5rem',
+                                boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1), 0 2px 4px -2px rgba(0,0,0,0.1)',
+                                border: '1px solid rgba(255,255,255,0.8)',
+                                transition: 'all 250ms', position: 'relative', overflow: 'hidden',
+                            }}>
+                                <div style={{
+                                    width: 48, height: 48, borderRadius: '0.75rem',
+                                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                    marginBottom: '1rem', background: clr.bg, color: clr.fg,
+                                }}>
+                                    <Icon size={24} />
+                                </div>
+                                <div style={{ fontSize: '2rem', fontWeight: 700, color: '#0f172a', lineHeight: 1, marginBottom: '0.25rem' }}>{card.value}</div>
+                                <div style={{ fontSize: '0.875rem', color: '#64748b' }}>{card.label}</div>
+                            </div>
+                        );
+                    })}
+                </div>
+
+                {/* ── Assessments List ── */}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+                    <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#0f172a', margin: 0 }}>All Assessments</h2>
+                </div>
+
+                {assessments.length === 0 ? (
+                    <div style={{
+                        padding: '3rem', textAlign: 'center', background: '#f8fafc',
+                        border: '1px dashed #cbd5e1', borderRadius: '1.25rem',
+                    }}>
+                        <div style={{
+                            width: 80, height: 80, borderRadius: 20, background: '#f59e0b15',
+                            display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 1.5rem',
+                        }}>
+                            <ClipboardCheck size={40} color="#f59e0b" />
+                        </div>
+                        <h3 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#0f172a', marginBottom: '0.5rem' }}>No Assessments Yet</h3>
+                        <p style={{ color: '#64748b', marginBottom: '1.5rem' }}>Create your first assessment to get started.</p>
+                        <Link href="/examiner/create" style={{
+                            display: 'inline-flex', alignItems: 'center', gap: 8,
+                            padding: '0.625rem 1.25rem',
+                            background: 'linear-gradient(135deg, #0066b3 0%, #0080cc 50%, #5cc8e6 100%)',
+                            color: 'white', fontWeight: 600, fontSize: '0.875rem',
+                            borderRadius: '0.75rem', textDecoration: 'none',
+                            boxShadow: '0 4px 15px rgba(0,102,179,0.35)',
+                        }}>
+                            <Plus size={18} /> Create Assessment
+                        </Link>
+                    </div>
+                ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                        {visibleAssessments.map((a, idx) => (
+                            <div key={`admin-assessment-${a.id || 'no-id'}-${idx}`} className="stat-card-hover" style={{
+                                background: 'white', borderRadius: '1.25rem', padding: '1.25rem 1.5rem',
+                                boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)', border: '1px solid rgba(255,255,255,0.8)',
+                                display: 'flex', alignItems: 'center', gap: '1.25rem', transition: 'all 250ms',
+                            }}>
+                                <div style={{ width: 48, height: 48, borderRadius: '0.75rem', background: COLOR_MAP.orange.bg, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                                    <FileText size={24} color={COLOR_MAP.orange.fg} />
+                                </div>
+                                <Link href={`/examiner/assessment/${a.id}`} style={{ flex: 1, textDecoration: 'none' }}>
+                                    <div style={{ fontWeight: 700, color: '#0f172a', marginBottom: 4 }}>{a.title}</div>
+                                    <div style={{ display: 'flex', gap: '1rem', fontSize: '0.75rem', color: '#94a3b8', flexWrap: 'wrap' }}>
+                                        <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><Calendar size={12} />{formatDate(a.created_at)}</span>
+                                        <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><BookOpen size={12} />{a.questions_count} questions</span>
+                                        <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><UserCheck size={12} />{a.assigned_to?.length || 0} candidates</span>
+                                    </div>
+                                </Link>
+                                <button onClick={() => handleDelete(a.id)} title="Delete" style={{
+                                    width: 36, height: 36, borderRadius: 8, background: '#fef2f2',
+                                    border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                    color: '#dc2626', flexShrink: 0,
+                                }}>
+                                    <Trash2 size={16} />
+                                </button>
+                                <Link href={`/examiner/assessment/${a.id}`} style={{
+                                    width: 36, height: 36, borderRadius: 8, background: '#f8fafc',
+                                    display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+                                }}>
+                                    <ChevronRight size={18} color="#94a3b8" />
+                                </Link>
+                            </div>
+                        ))}
+                        {assessments.length > 5 && (
+                            <div style={{ textAlign: 'center', paddingTop: 8 }}>
+                                <button onClick={() => setShowAll(!showAll)} style={{
+                                    padding: '0.625rem 1.25rem', background: 'white', border: '1px solid #cbd5e1',
+                                    color: '#475569', fontSize: '0.875rem', fontWeight: 600, borderRadius: '0.75rem',
+                                    cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8,
+                                }}>
+                                    {showAll ? 'Show Less' : 'View More'}
+                                    <ChevronDown size={16} style={{ transform: showAll ? 'rotate(180deg)' : 'none', transition: 'transform 200ms' }} />
+                                </button>
+                            </div>
+                        )}
+                    </div>
+                )}
+            </div>
+
+            <style>{`
+                @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+                .stat-card-hover:hover {
+                    box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1), 0 8px 10px -6px rgba(0,0,0,0.1) !important;
+                    transform: translateY(-4px);
+                }
+            `}</style>
+        </DashboardLayout>
     );
 }

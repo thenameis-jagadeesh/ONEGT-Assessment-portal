@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Upload, Sparkles, FileText, Loader2, Wand2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
+import { getApiUrl } from '@/lib/api-utils';
 
 interface Candidate {
     id: string;
@@ -21,7 +22,7 @@ export default function CreateAssessment() {
     useEffect(() => {
         const fetchCandidates = async () => {
             try {
-                const res = await fetch('/api/examiner/candidates');
+                const res = await fetch(getApiUrl('/examiner/candidates'));
                 if (res.ok) {
                     const data = await res.json();
                     setCandidates(data.candidates || []);
@@ -52,7 +53,7 @@ export default function CreateAssessment() {
         formData.append('assignedTo', JSON.stringify(selectedIds));
 
         try {
-            const res = await fetch('/api/assessments/create', {
+            const res = await fetch(getApiUrl('/assessments/create'), {
                 method: 'POST',
                 body: formData,
             });
@@ -81,8 +82,8 @@ export default function CreateAssessment() {
                         <button
                             onClick={() => setMode('generate')}
                             className={`flex items-center justify-center gap-3 px-6 py-4 rounded-lg font-semibold transition-all ${mode === 'generate'
-                                    ? 'bg-white text-gray-900 shadow-md'
-                                    : 'text-gray-600 hover:text-gray-900'
+                                ? 'bg-white text-gray-900 shadow-md'
+                                : 'text-gray-600 hover:text-gray-900'
                                 }`}
                         >
                             <Wand2 size={20} />
@@ -91,8 +92,8 @@ export default function CreateAssessment() {
                         <button
                             onClick={() => setMode('upload')}
                             className={`flex items-center justify-center gap-3 px-6 py-4 rounded-lg font-semibold transition-all ${mode === 'upload'
-                                    ? 'bg-white text-gray-900 shadow-md'
-                                    : 'text-gray-600 hover:text-gray-900'
+                                ? 'bg-white text-gray-900 shadow-md'
+                                : 'text-gray-600 hover:text-gray-900'
                                 }`}
                         >
                             <Upload size={20} />

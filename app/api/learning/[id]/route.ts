@@ -26,10 +26,11 @@ function determineUrlType(url: string): 'youtube' | 'generic' {
 // GET /api/learning/[id] - Get single learning resource
 export async function GET(
     request: NextRequest,
-    { params }: { params: { id: string } }
+    { params }: { params: Promise<{ id: string }> }
 ) {
     try {
-        const resource = await db.getLearningResource(params.id);
+        const { id } = await params;
+        const resource = await db.getLearningResource(id);
 
         if (!resource) {
             return NextResponse.json(
@@ -51,9 +52,10 @@ export async function GET(
 // PUT /api/learning/[id] - Update learning resource (admin/examiner only)
 export async function PUT(
     request: NextRequest,
-    { params }: { params: { id: string } }
+    { params }: { params: Promise<{ id: string }> }
 ) {
     try {
+        const { id } = await params;
         const body = await request.json();
         const { title, description, course_url, image_url, user_role } = body;
 
@@ -76,7 +78,7 @@ export async function PUT(
         }
 
         // Update resource
-        const resource = await db.updateLearningResource(params.id, updates);
+        const resource = await db.updateLearningResource(id, updates);
 
         if (!resource) {
             return NextResponse.json(
@@ -98,7 +100,7 @@ export async function PUT(
 // DELETE /api/learning/[id] - Delete learning resource (admin/examiner only)
 export async function DELETE(
     request: NextRequest,
-    { params }: { params: { id: string } }
+    { params }: { params: Promise<{ id: string }> }
 ) {
     try {
         const url = new URL(request.url);
@@ -112,7 +114,8 @@ export async function DELETE(
             );
         }
 
-        await db.deleteLearningResource(params.id);
+        const { id: resourceId } = await params;
+        await db.deleteLearningResource(resourceId);
 
         return NextResponse.json(
             { message: 'Learning resource deleted successfully' },

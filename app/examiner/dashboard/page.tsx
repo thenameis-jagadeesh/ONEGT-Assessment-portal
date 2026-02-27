@@ -2,10 +2,20 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { BookOpen, Users, TrendingUp, LogOut, Plus, Calendar, ChevronDown } from 'lucide-react';
+import { BookOpen, UserCheck, TrendingUp, Calendar, ChevronDown, ChevronRight, FileText } from 'lucide-react';
 import Link from 'next/link';
 import { getApiUrl } from '@/lib/api-utils';
-import { ThemeToggle } from '@/components/ThemeToggle';
+import DashboardLayout from '@/components/DashboardLayout';
+
+/* ── Exact colour map from the reference ────────────────── */
+const COLOR_MAP: Record<string, { bg: string; fg: string }> = {
+    blue: { bg: '#cce7ff', fg: '#0066b3' },
+    green: { bg: '#ecfdf5', fg: '#059669' },
+    yellow: { bg: '#fffbeb', fg: '#d97706' },
+    red: { bg: '#fef2f2', fg: '#dc2626' },
+    orange: { bg: '#fff7ed', fg: '#ea580c' },
+    purple: { bg: '#f5f3ff', fg: '#7c3aed' },
+};
 
 interface User {
     id: string;
@@ -29,252 +39,162 @@ export default function ExaminerDashboard() {
     const [assessments, setAssessments] = useState<AssessmentItem[]>([]);
     const [visibleAssessments, setVisibleAssessments] = useState<AssessmentItem[]>([]);
     const [showAllAssessments, setShowAllAssessments] = useState(false);
-    const [stats, setStats] = useState({
-        totalAssessments: 0,
-        totalCandidates: 0,
-        avgScore: 0
-    });
+    const [stats, setStats] = useState({ totalAssessments: 0, totalCandidates: 0, avgScore: 0 });
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
         const storedUser = localStorage.getItem('user');
-        if (!storedUser) {
-            router.push('/');
-            return;
-        }
-
+        if (!storedUser) { router.push('/'); return; }
         const parsedUser = JSON.parse(storedUser);
-        if (parsedUser.role !== 'examiner') {
-            router.push('/');
-            return;
-        }
-
+        if (parsedUser.role !== 'examiner') { router.push('/'); return; }
         setUser(parsedUser);
         fetchDashboardData(parsedUser.id);
     }, [router]);
 
     const fetchDashboardData = async (userId: string) => {
         try {
-            const assessmentsRes = await fetch(getApiUrl(`/examiner/assessments?examinerId=${userId}`));
-            if (assessmentsRes.ok) {
-                const data = await assessmentsRes.json();
+            const res = await fetch(getApiUrl(`/examiner/assessments?examinerId=${userId}`));
+            if (res.ok) {
+                const data = await res.json();
                 setAssessments(data.assessments || []);
                 setStats({
                     totalAssessments: data.assessments?.length || 0,
                     totalCandidates: data.totalCandidates || 0,
-                    avgScore: data.avgScore || 0
+                    avgScore: data.avgScore || 0,
                 });
             }
-        } catch (error) {
-            console.error('Error fetching dashboard data:', error);
-        } finally {
-            setLoading(false);
-        }
+        } catch (e) { console.error('Error fetching dashboard data:', e); }
+        finally { setLoading(false); }
     };
 
     useEffect(() => {
-        // Initially show only first 4 assessments
         setVisibleAssessments(showAllAssessments ? assessments : assessments.slice(0, 4));
     }, [assessments, showAllAssessments]);
 
-    const handleLogout = () => {
-        localStorage.removeItem('user');
-        router.push('/');
-    };
-
-    const formatDate = (dateString: string) => {
-        return new Date(dateString).toLocaleDateString('en-US', {
-            month: 'short',
-            day: 'numeric',
-            year: 'numeric'
-        });
-    };
+    const formatDate = (d: string) =>
+        new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 
     if (loading || !user) {
         return (
-            <div className="min-h-screen flex items-center justify-center">
-                <div className="text-center">
-                    <div className="inline-block animate-spin rounded-full h-12 w-12 border-4 border-purple-600 border-t-transparent mb-4" />
-                    <p className="text-gray-600">Loading dashboard...</p>
+            <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f8fafc' }}>
+                <div style={{ textAlign: 'center' }}>
+                    <div style={{ width: 48, height: 48, border: '4px solid #0066b3', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 1s linear infinite', margin: '0 auto 16px' }} />
+                    <p style={{ color: '#64748b' }}>Loading dashboard…</p>
+                    <style>{`@keyframes spin { to { transform: rotate(360deg) } }`}</style>
                 </div>
             </div>
         );
     }
 
-    return (
-        <div className="min-h-screen relative overflow-hidden bg-gray-50 dark:bg-gray-950">
-            <div className="absolute inset-0 pattern-dots opacity-30" />
+    const STAT_CARDS = [
+        { icon: BookOpen, value: String(stats.totalAssessments), label: 'Total Assessments', color: 'orange' },
+        { icon: UserCheck, value: String(stats.totalCandidates), label: 'Total Candidates', color: 'blue' },
+        { icon: TrendingUp, value: `${Math.round(stats.avgScore)}%`, label: 'Avg Score', color: 'green' },
+    ];
 
-            <div className="relative z-10">
-                {/* Header */}
-                <div className="bg-white/80 dark:bg-gray-900/80 backdrop-blur-md border-b border-gray-200 dark:border-gray-800 shadow-sm">
-                    <div className="px-6 py-4">
-                        <div className="flex justify-between items-center">
-                            <div className="flex items-center gap-4">
-                                <img
-                                    src="/logo.png"
-                                    alt="GuhaTek Logo"
-                                    className="h-14 w-auto object-contain dark:brightness-0 dark:invert"
-                                />
-                                <div className="h-8 w-px bg-gray-200 dark:bg-gray-700 mx-2" />
-                                <div>
-                                    <div className="flex items-center gap-2">
-                                        <h1 className="text-xl font-bold text-gray-900 dark:text-white">VinavalAI</h1>
-                                        <span className="text-gray-400 dark:text-gray-600">•</span>
-                                        <span className="text-sm text-gray-600 dark:text-gray-400">Assessment Portal</span>
-                                    </div>
-                                    <p className="text-gray-600 dark:text-gray-400 text-sm">{user.name} • {user.email}</p>
-                                </div>
-                            </div>
-                            <div className="flex items-center gap-4">
-                                <Link
-                                    href="/examiner/learning"
-                                    className="px-4 py-2 bg-white dark:bg-gray-800 border-2 border-green-300 dark:border-green-700 text-green-700 dark:text-green-400 font-semibold rounded-xl hover:bg-green-50 dark:hover:bg-green-900/30 transition-all flex items-center gap-2"
-                                >
-                                    <BookOpen size={18} />
-                                    Learning Resources
-                                </Link>
-                                <ThemeToggle />
-                                <button
-                                    onClick={handleLogout}
-                                    className="px-4 py-2 bg-white dark:bg-gray-800 border-2 border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 font-semibold rounded-xl hover:bg-gray-50 dark:hover:bg-gray-700 transition-all flex items-center gap-2"
-                                >
-                                    <LogOut size={18} />
-                                    Logout
-                                </button>
-                            </div>
-                        </div>
+    return (
+        <DashboardLayout userName={user.name} role="examiner">
+            <div style={{ animation: 'fadeIn 0.3s ease', paddingBottom: '2rem' }}>
+                {/* ── Page Header ── */}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
+                    <div>
+                        <h1 style={{ fontSize: '1.875rem', fontWeight: 700, color: '#0f172a', margin: 0 }}>Examiner Dashboard</h1>
+                        <p style={{ color: '#64748b', marginTop: '0.25rem' }}>Welcome back, {user.name}. Manage your assessments and review candidates.</p>
                     </div>
                 </div>
 
-                <div className="max-w-7xl mx-auto px-6 py-12">
-                    {/* Stats Overview */}
-                    <div className="grid md:grid-cols-3 gap-6 mb-12">
-                        {/* Total Assessments - Scroll to assessments list */}
-                        <div
-                            onClick={() => {
-                                const assessmentsSection = document.getElementById('assessments-list');
-                                assessmentsSection?.scrollIntoView({ behavior: 'smooth' });
-                            }}
-                            className="card-premium p-6 cursor-pointer hover:scale-105 transition-transform"
-                        >
-                            <div className="flex items-center gap-4">
-                                <div className="w-12 h-12 bg-purple-100 rounded-xl flex items-center justify-center">
-                                    <BookOpen className="text-purple-600" size={24} />
+                {/* ── Stats Grid ── */}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1.5rem', marginBottom: '2rem' }}>
+                    {STAT_CARDS.map((card, idx) => {
+                        const Icon = card.icon;
+                        const clr = COLOR_MAP[card.color] || COLOR_MAP.blue;
+                        return (
+                            <div key={`examiner-stat-${idx}-${card.label.replace(/\s+/g, '-')}`} className="stat-card-hover" style={{
+                                background: 'white', borderRadius: '1.25rem', padding: '1.5rem',
+                                boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1), 0 2px 4px -2px rgba(0,0,0,0.1)',
+                                border: '1px solid rgba(255,255,255,0.8)', transition: 'all 250ms',
+                                position: 'relative', overflow: 'hidden',
+                            }}>
+                                <div style={{
+                                    width: 48, height: 48, borderRadius: '0.75rem',
+                                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                    marginBottom: '1rem', background: clr.bg, color: clr.fg,
+                                }}>
+                                    <Icon size={24} />
                                 </div>
-                                <div>
-                                    <div className="text-3xl font-bold text-gray-900 dark:text-white">{stats.totalAssessments}</div>
-                                    <div className="text-sm text-gray-600 dark:text-gray-400">Total Assessments</div>
-                                </div>
+                                <div style={{ fontSize: '2rem', fontWeight: 700, color: '#0f172a', lineHeight: 1, marginBottom: '0.25rem' }}>{card.value}</div>
+                                <div style={{ fontSize: '0.875rem', color: '#64748b' }}>{card.label}</div>
                             </div>
+                        );
+                    })}
+                </div>
+
+                {/* ── Assessment List ── */}
+                <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#0f172a', marginBottom: '1rem' }}>Your Assessments</h2>
+
+                {assessments.length === 0 ? (
+                    <div style={{
+                        padding: '3rem', textAlign: 'center', background: '#f8fafc',
+                        border: '1px dashed #cbd5e1', borderRadius: '1.25rem',
+                    }}>
+                        <div style={{
+                            width: 80, height: 80, borderRadius: 20, background: '#f59e0b15',
+                            display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 1.5rem',
+                        }}>
+                            <BookOpen size={40} color="#f59e0b" />
                         </div>
-
-                        {/* Total Candidates - Navigate to user management */}
-                        <Link
-                            href="/admin/users"
-                            className="card-premium p-6 cursor-pointer hover:scale-105 transition-transform block"
-                        >
-                            <div className="flex items-center gap-4">
-                                <div className="w-12 h-12 bg-blue-100 rounded-xl flex items-center justify-center">
-                                    <Users className="text-blue-600" size={24} />
-                                </div>
-                                <div>
-                                    <div className="text-3xl font-bold text-gray-900 dark:text-white">{stats.totalCandidates}</div>
-                                    <div className="text-sm text-gray-600 dark:text-gray-400">Total Candidates</div>
-                                </div>
-                            </div>
-                        </Link>
-
-                        {/* Avg Score - Navigate to analytics */}
-                        <Link
-                            href="/admin"
-                            className="card-premium p-6 cursor-pointer hover:scale-105 transition-transform block"
-                        >
-                            <div className="flex items-center gap-4">
-                                <div className="w-12 h-12 bg-green-100 rounded-xl flex items-center justify-center">
-                                    <TrendingUp className="text-green-600" size={24} />
-                                </div>
-                                <div>
-                                    <div className="text-3xl font-bold text-gray-900 dark:text-white">{Math.round(stats.avgScore)}%</div>
-                                    <div className="text-sm text-gray-600 dark:text-gray-400">Avg Score</div>
-                                </div>
-                            </div>
-                        </Link>
+                        <h3 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#0f172a', marginBottom: '0.5rem' }}>No Assessments Yet</h3>
+                        <p style={{ color: '#64748b' }}>Wait for an admin to create assessments</p>
                     </div>
-
-                    {/* Assessments List */}
-                    <div id="assessments-list">
-                        <div className="flex justify-between items-center mb-6">
-                            <h2 className="text-2xl font-bold text-gray-900 dark:text-white">Your Assessments</h2>
-                            <Link
-                                href="/admin"
-                                className="text-purple-600 hover:text-purple-700 font-semibold flex items-center gap-2"
-                            >
-                                View Analytics →
-                            </Link>
-                        </div>
-
-                        {assessments.length === 0 ? (
-                            <div className="card-premium p-12 text-center">
-                                <BookOpen className="mx-auto text-gray-400 mb-4" size={48} />
-                                <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-2">No Assessments Yet</h3>
-                                <p className="text-gray-600 dark:text-gray-400 mb-6">Wait for an admin to create assessments</p>
-                            </div>
-                        ) : (
-                            <div className="grid gap-4">
-                                {visibleAssessments.map((assessment) => (
-                                    <div key={assessment.id} className="card-premium p-6 hover:shadow-lg transition-shadow">
-                                        <div className="flex justify-between items-start">
-                                            <div className="flex-1">
-                                                <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-2">{assessment.title}</h3>
-                                                {assessment.description && (
-                                                    <p className="text-gray-600 dark:text-gray-400 mb-4">{assessment.description}</p>
-                                                )}
-                                                <div className="flex gap-4 text-sm text-gray-500 dark:text-gray-400">
-                                                    <div className="flex items-center gap-2">
-                                                        <Calendar size={16} />
-                                                        <span>Created {formatDate(assessment.created_at)}</span>
-                                                    </div>
-                                                    <div className="flex items-center gap-2">
-                                                        <BookOpen size={16} />
-                                                        <span>{assessment.questions_count} questions</span>
-                                                    </div>
-                                                    <div className="flex items-center gap-2">
-                                                        <Users size={16} />
-                                                        <span>{assessment.assigned_to.length} candidates</span>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                            <div className="flex gap-2">
-                                                <Link
-                                                    href={`/examiner/assessment/${assessment.id}`}
-                                                    className="px-4 py-2 bg-white dark:bg-gray-800 border-2 border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 font-semibold rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-all"
-                                                >
-                                                    View
-                                                </Link>
-                                            </div>
+                ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                        {visibleAssessments.map((a, idx) => (
+                            <Link key={`examiner-assessment-${a.id || idx}`} href={`/examiner/assessment/${a.id}`} style={{ textDecoration: 'none' }}>
+                                <div className="stat-card-hover" style={{
+                                    background: 'white', borderRadius: '1.25rem', padding: '1.25rem 1.5rem',
+                                    boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)', border: '1px solid rgba(255,255,255,0.8)',
+                                    display: 'flex', alignItems: 'center', gap: '1.25rem', transition: 'all 250ms',
+                                }}>
+                                    <div style={{ width: 48, height: 48, borderRadius: '0.75rem', background: '#f8fafc', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                        <FileText size={24} color="#94a3b8" />
+                                    </div>
+                                    <div style={{ flex: 1 }}>
+                                        <div style={{ fontWeight: 700, color: '#0f172a', marginBottom: 4 }}>{a.title}</div>
+                                        <div style={{ display: 'flex', gap: '1rem', fontSize: '0.75rem', color: '#94a3b8' }}>
+                                            <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><Calendar size={12} />{formatDate(a.created_at)}</span>
+                                            <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><BookOpen size={12} />{a.questions_count} questions</span>
+                                            <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><UserCheck size={12} />{a.assigned_to.length} candidates</span>
                                         </div>
                                     </div>
-                                ))}
-                                {assessments.length > 4 && (
-                                    <div className="text-center mt-6">
-                                        <button
-                                            onClick={() => setShowAllAssessments(!showAllAssessments)}
-                                            className="px-6 py-3 bg-white dark:bg-gray-800 border-2 border-purple-300 dark:border-purple-700 text-purple-700 dark:text-purple-400 font-semibold rounded-xl hover:bg-purple-50 dark:hover:bg-purple-900/30 transition-all flex items-center gap-2 mx-auto"
-                                        >
-                                            {showAllAssessments ? 'Show Less' : 'View More'}
-                                            <ChevronDown
-                                                size={20}
-                                                className={`transform transition-transform ${showAllAssessments ? 'rotate-180' : ''}`}
-                                            />
-                                        </button>
+                                    <div style={{ width: 36, height: 36, borderRadius: 8, background: '#f8fafc', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                        <ChevronRight size={18} color="#94a3b8" />
                                     </div>
-                                )}
+                                </div>
+                            </Link>
+                        ))}
+                        {assessments.length > 4 && (
+                            <div style={{ textAlign: 'center', paddingTop: 8 }}>
+                                <button onClick={() => setShowAllAssessments(!showAllAssessments)} style={{
+                                    padding: '0.625rem 1.25rem', background: 'white', border: '1px solid #cbd5e1',
+                                    color: '#475569', fontSize: '0.875rem', fontWeight: 600, borderRadius: '0.75rem',
+                                    cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8,
+                                }}>
+                                    {showAllAssessments ? 'Show Less' : 'View More'}
+                                    <ChevronDown size={16} style={{ transition: 'transform 200ms', transform: showAllAssessments ? 'rotate(180deg)' : 'none' }} />
+                                </button>
                             </div>
                         )}
                     </div>
-                </div>
+                )}
             </div>
-        </div>
+
+            <style>{`
+                @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+                .stat-card-hover:hover {
+                    box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1), 0 8px 10px -6px rgba(0,0,0,0.1) !important;
+                    transform: translateY(-4px);
+                }
+            `}</style>
+        </DashboardLayout>
     );
 }

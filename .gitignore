@@ -48,3 +48,13 @@ next-env.d.ts
 test-*.ts
 test_*.txt
 search-*.ts
+
+# Python backend
+backend/venv/
+backend/__pycache__/
+*.pyc
+
+# Local DB
+pg_local_data/
+local_pg.log
+api-debug.log

@@ -3,10 +3,9 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Upload, Sparkles, FileText, Loader2, Wand2, ArrowLeft, Users, Calendar, Clock, Info, CheckCircle2, Download } from 'lucide-react';
-import NextImage from 'next/image';
 import { getApiUrl } from '@/lib/api-utils';
-import { ThemeToggle } from '@/components/ThemeToggle';
 import { jsPDF } from 'jspdf';
+import DashboardLayout from '@/components/DashboardLayout';
 
 interface User {
     id: string;
@@ -43,17 +42,12 @@ export default function CreateAssessmentPage() {
 
     useEffect(() => {
         const storedUser = localStorage.getItem('user');
-        if (!storedUser) {
-            router.push('/');
-            return;
-        }
-
+        if (!storedUser) { router.push('/'); return; }
         const parsedUser = JSON.parse(storedUser);
-        if (parsedUser.role !== 'admin') {
+        if (parsedUser.role !== 'admin' && parsedUser.role !== 'examiner') {
             router.push('/');
             return;
         }
-
         setUser(parsedUser);
         fetchCandidates();
     }, [router]);
@@ -96,16 +90,11 @@ export default function CreateAssessmentPage() {
                 method: 'POST',
                 body: formDataToSend,
             });
-
             const data = await res.json();
-
-            if (!res.ok) {
-                throw new Error(data.error || data.details || 'Failed to create assessment');
-            }
-
+            if (!res.ok) throw new Error(data.error || data.details || 'Failed to create assessment');
             router.push('/admin');
         } catch (error: any) {
-            console.error(error);
+            console.warn('Assessment creation error:', error);
             alert(`Error: ${error.message}`);
         } finally {
             setLoading(false);
@@ -121,472 +110,360 @@ export default function CreateAssessmentPage() {
         }));
     };
 
-    const generateExamplePDF = () => {
-        const doc = new jsPDF();
-
-        // Title
-        doc.setFontSize(16);
-        doc.text('Sample Assessment Questions', 105, 20, { align: 'center' });
-
-        doc.setFontSize(10);
-        doc.text('Format Guide for Question Upload', 105, 28, { align: 'center' });
-
-        // Questions
-        doc.setFontSize(12);
-        let yPosition = 45;
-
-        const questions = [
-            {
-                q: '1. What is React?',
-                options: [
-                    'A) A JavaScript library for building user interfaces',
-                    'B) A programming language',
-                    'C) A database management system',
-                    'D) An operating system'
-                ],
-                answer: 'Answer: A'
-            },
-            {
-                q: '2. Which hook is used to manage state in a functional component?',
-                options: [
-                    'A) useEffect',
-                    'B) useContext',
-                    'C) useState',
-                    'D) useReducer'
-                ],
-                answer: 'Answer: C'
-            },
-            {
-                q: '3. What does JSX stand for?',
-                options: [
-                    'A) JavaScript XML',
-                    'B) Java Syntax Extension',
-                    'C) JSON XML',
-                    'D) JavaScript Extension'
-                ],
-                answer: 'Answer: A'
-            }
-        ];
-
-        questions.forEach((item, index) => {
-            // Check if we need a new page
-            if (yPosition > 250) {
-                doc.addPage();
-                yPosition = 20;
-            }
-
-            // Question
-            doc.setFont('helvetica', 'bold');
-            doc.text(item.q, 20, yPosition);
-            yPosition += 8;
-
-            // Options
-            doc.setFont('helvetica', 'normal');
-            item.options.forEach(option => {
-                doc.text(option, 25, yPosition);
-                yPosition += 7;
-            });
-
-            // Answer
-            doc.setFont('helvetica', 'bold');
-            doc.text(item.answer, 20, yPosition);
-            yPosition += 12;
-        });
-
-        // Instructions at the bottom
-        if (yPosition > 220) {
-            doc.addPage();
-            yPosition = 20;
+    const generateExampleExcel = () => {
+        try {
+            // Since we don't have xlsx on client side easily without adding it to the chunk,
+            // we'll just redirect to the public file which should exist
+            window.open('/example-questions.xlsx', '_blank');
+        } catch (e) {
+            alert('Example file not found. Please follow the CSV format.');
         }
-
-        doc.setFontSize(10);
-        doc.setFont('helvetica', 'italic');
-        yPosition += 10;
-        doc.text('Note: Follow this exact format when creating your question file.', 20, yPosition);
-        yPosition += 6;
-        doc.text('- Start each question with a number followed by a period', 20, yPosition);
-        yPosition += 6;
-        doc.text('- List options as A), B), C), D)', 20, yPosition);
-        yPosition += 6;
-        doc.text('- Mark the correct answer with "Answer: [Letter]"', 20, yPosition);
-
-        // Save the PDF
-        doc.save('example-questions.pdf');
     };
 
+    const generateExamplePDF = () => {
+        try {
+            const doc = new jsPDF();
+
+            // Header
+            doc.setFillColor(0, 102, 179); // OneGT Blue
+            doc.rect(0, 0, 210, 40, 'F');
+
+            doc.setTextColor(255, 255, 255);
+            doc.setFontSize(22);
+            doc.setFont('helvetica', 'bold');
+            doc.text('Assessment Portal', 20, 20);
+            doc.setFontSize(12);
+            doc.setFont('helvetica', 'normal');
+            doc.text('Standard PDF Format Guide', 20, 30);
+
+            // Content
+            doc.setTextColor(51, 65, 85);
+            doc.setFontSize(14);
+            doc.setFont('helvetica', 'bold');
+            doc.text('How to Format Your Questions:', 20, 55);
+
+            doc.setFontSize(11);
+            doc.setFont('helvetica', 'normal');
+            const instructions = [
+                '1. Each question must start with a number and a period (e.g., 1.)',
+                '2. Options should be listed as A), B), C), D) on separate lines.',
+                '3. The correct answer must be marked with "Answer: [Letter]" (e.g., Answer: A).',
+                '4. Avoid using complex tables or images; use plain text layouts for best results.'
+            ];
+
+            instructions.forEach((line, i) => {
+                doc.text(line, 25, 65 + (i * 8));
+            });
+
+            // Sample Section
+            doc.setFontSize(14);
+            doc.setFont('helvetica', 'bold');
+            doc.text('Sample Questions:', 20, 110);
+
+            let y = 125;
+            const samples = [
+                { q: '1. What is the capital of France?', opts: ['A) Berlin', 'B) Paris', 'C) London', 'D) Rome'], a: 'Answer: B' },
+                { q: '2. Which of these is a JavaScript framework?', opts: ['A) React', 'B) Python', 'C) Django', 'D) SQL'], a: 'Answer: A' }
+            ];
+
+            samples.forEach((item) => {
+                doc.setFont('helvetica', 'bold');
+                doc.text(item.q, 20, y);
+                y += 8;
+                doc.setFont('helvetica', 'normal');
+                item.opts.forEach(opt => {
+                    doc.text(opt, 30, y);
+                    y += 7;
+                });
+                doc.setFont('helvetica', 'bold');
+                doc.text(item.a, 20, y);
+                y += 12;
+            });
+
+            // Footer
+            doc.setFontSize(10);
+            doc.setTextColor(148, 163, 184);
+            doc.text('Generated by OneGT Assessment Engine', 105, 285, { align: 'center' });
+
+            doc.save('Assessment_Format_Guide.pdf');
+        } catch (error) {
+            console.error('PDF Generation failed:', error);
+            alert('Could not generate PDF. Please try the CSV or Excel templates instead.');
+        }
+    };
 
     if (!user) {
         return (
-            <div className="min-h-screen flex items-center justify-center">
-                <div className="inline-block animate-spin rounded-full h-12 w-12 border-4 border-purple-600 border-t-transparent" />
+            <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f8fafc' }}>
+                <div style={{ width: 48, height: 48, border: '4px solid #0066b3', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 1s linear infinite' }} />
+                <style>{`@keyframes spin { to { transform: rotate(360deg) } }`}</style>
             </div>
         );
     }
 
-    return (
-        <div className="min-h-screen relative overflow-hidden bg-gray-50 dark:bg-gray-950">
-            <div className="absolute inset-0 pattern-dots opacity-30" />
+    /* ── Shared card style ── */
+    const cardStyle: React.CSSProperties = {
+        background: 'white', borderRadius: '1.25rem', padding: '2rem',
+        boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1), 0 2px 4px -2px rgba(0,0,0,0.1)',
+        border: '1px solid rgba(255,255,255,0.8)',
+    };
+    const labelStyle: React.CSSProperties = { display: 'block', fontSize: '0.875rem', fontWeight: 600, color: '#334155', marginBottom: 8 };
+    const inputStyle: React.CSSProperties = {
+        width: '100%', padding: '0.75rem 1rem', background: 'white',
+        border: '2px solid #e2e8f0', borderRadius: '0.75rem', fontSize: '0.875rem',
+        color: '#0f172a', outline: 'none', boxSizing: 'border-box',
+    };
 
-            <div className="relative z-10">
-                {/* Header */}
-                <div className="bg-white/80 dark:bg-gray-900/80 backdrop-blur-md border-b border-gray-200 dark:border-gray-800 shadow-sm">
-                    <div className="px-6 py-4">
-                        <button
-                            onClick={() => router.push('/admin')}
-                            className="flex items-center gap-2 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white font-medium mb-2"
-                        >
-                            <ArrowLeft size={20} />
-                            Back to Admin Dashboard
-                        </button>
-                        <div className="flex items-center justify-between">
-                            <div className="flex items-center gap-4">
-                                <NextImage
-                                    src="/logo.png"
-                                    alt="GuhaTek Logo"
-                                    width={100}
-                                    height={35}
-                                    className="h-9 w-auto object-contain dark:brightness-0 dark:invert"
-                                    priority
-                                />
-                                <div className="h-8 w-px bg-gray-200 dark:bg-gray-700 mx-2" />
+    return (
+        <DashboardLayout userName={user.name} role={user.role}>
+            <div style={{ animation: 'fadeIn 0.3s ease', paddingBottom: '2rem', maxWidth: 900, margin: '0 auto' }}>
+                {/* ── Header ── */}
+                <div style={{ marginBottom: '1.5rem' }}>
+                    <button onClick={() => router.push('/admin')} style={{
+                        display: 'flex', alignItems: 'center', gap: 6, background: 'none',
+                        border: 'none', color: '#64748b', fontSize: '0.875rem', fontWeight: 500,
+                        cursor: 'pointer', marginBottom: 8, padding: 0,
+                    }}>
+                        <ArrowLeft size={18} /> Back to Dashboard
+                    </button>
+                    <h1 style={{ fontSize: '1.875rem', fontWeight: 700, color: '#0f172a', margin: 0 }}>Create New Assessment</h1>
+                    <p style={{ color: '#64748b', marginTop: '0.25rem' }}>Build an assessment using AI-generated questions or upload your own.</p>
+                </div>
+
+                <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+                    {/* ── Assessment Details ── */}
+                    <div style={cardStyle}>
+                        <h2 style={{ fontSize: '1.125rem', fontWeight: 700, color: '#0f172a', marginBottom: '1.25rem', marginTop: 0 }}>Assessment Details</h2>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                            <div>
+                                <label style={labelStyle}>Title *</label>
+                                <input type="text" value={formData.title}
+                                    onChange={e => setFormData({ ...formData, title: e.target.value })}
+                                    style={inputStyle} placeholder="e.g., React Fundamentals Quiz" required />
+                            </div>
+                            <div>
+                                <label style={labelStyle}>Description</label>
+                                <textarea value={formData.description}
+                                    onChange={e => setFormData({ ...formData, description: e.target.value })}
+                                    style={{ ...inputStyle, height: 80, resize: 'none' as const }}
+                                    placeholder="Brief description of the assessment..." />
+                            </div>
+                            <div>
+                                <label style={labelStyle}>Difficulty Level</label>
+                                <select value={formData.difficulty}
+                                    onChange={e => setFormData({ ...formData, difficulty: e.target.value as any })}
+                                    style={inputStyle}>
+                                    <option value="easy">Easy</option>
+                                    <option value="medium">Medium</option>
+                                    <option value="hard">Hard</option>
+                                </select>
+                            </div>
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
                                 <div>
-                                    <div className="flex items-center gap-2">
-                                        <h1 className="text-xl font-bold text-gray-900 dark:text-white">VinavalAI</h1>
-                                        <span className="text-gray-400 dark:text-gray-600">•</span>
-                                        <span className="text-sm text-gray-600 dark:text-gray-400">Assessment Portal</span>
-                                    </div>
-                                    <p className="text-xs text-gray-500 dark:text-gray-400">Create New Assessment</p>
+                                    <label style={labelStyle}><Calendar size={14} style={{ display: 'inline', marginRight: 4, verticalAlign: 'text-bottom' }} />Valid From</label>
+                                    <input type="datetime-local" value={formData.scheduledFrom}
+                                        onChange={e => setFormData({ ...formData, scheduledFrom: e.target.value })}
+                                        style={inputStyle} />
+                                </div>
+                                <div>
+                                    <label style={labelStyle}><Calendar size={14} style={{ display: 'inline', marginRight: 4, verticalAlign: 'text-bottom' }} />Valid Until</label>
+                                    <input type="datetime-local" value={formData.scheduledTo}
+                                        onChange={e => setFormData({ ...formData, scheduledTo: e.target.value })}
+                                        style={inputStyle} />
+                                </div>
+                                <div>
+                                    <label style={labelStyle}><Clock size={14} style={{ display: 'inline', marginRight: 4, verticalAlign: 'text-bottom' }} />Duration (min)</label>
+                                    <input type="number" value={formData.durationMinutes}
+                                        onChange={e => setFormData({ ...formData, durationMinutes: parseInt(e.target.value) })}
+                                        style={inputStyle} min="5" step="5" />
+                                </div>
+                                <div>
+                                    <label style={labelStyle}><Clock size={14} style={{ display: 'inline', marginRight: 4, verticalAlign: 'text-bottom' }} />Per-Question (sec)</label>
+                                    <input type="number" value={formData.timePerQuestion}
+                                        onChange={e => setFormData({ ...formData, timePerQuestion: parseInt(e.target.value) })}
+                                        style={inputStyle} min="0" step="5" placeholder="0 = no limit" />
                                 </div>
                             </div>
-                            <ThemeToggle />
                         </div>
                     </div>
-                </div>
 
-                <div className="max-w-5xl mx-auto px-6 py-12">
-                    <form onSubmit={handleSubmit} className="space-y-8">
-                        {/* Basic Info */}
-                        <div className="card-premium p-8">
-                            <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-6">Assessment Details</h2>
-
-                            <div className="space-y-4">
-                                <div>
-                                    <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">
-                                        Title *
-                                    </label>
-                                    <input
-                                        type="text"
-                                        value={formData.title}
-                                        onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                                        className="w-full px-4 py-3 bg-white dark:bg-gray-800 border-2 border-gray-200 dark:border-gray-700 rounded-xl text-gray-900 dark:text-white focus:ring-2 focus:ring-purple-500 focus:border-transparent focus:outline-none"
-                                        placeholder="e.g., React Fundamentals Quiz"
-                                        required
-                                    />
-                                </div>
-
-                                <div>
-                                    <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">
-                                        Description
-                                    </label>
-                                    <textarea
-                                        value={formData.description}
-                                        onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                                        className="w-full h-24 px-4 py-3 bg-white dark:bg-gray-800 border-2 border-gray-200 dark:border-gray-700 rounded-xl text-gray-900 dark:text-white focus:ring-2 focus:ring-purple-500 focus:border-transparent focus:outline-none resize-none"
-                                        placeholder="Brief description of the assessment..."
-                                    />
-                                </div>
-
-                                <div>
-                                    <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">
-                                        Difficulty Level
-                                    </label>
-                                    <select
-                                        value={formData.difficulty}
-                                        onChange={(e) => setFormData({ ...formData, difficulty: e.target.value as any })}
-                                        className="w-full px-4 py-3 bg-white border-2 border-gray-200 rounded-xl text-gray-900 focus:ring-2 focus:ring-purple-500 focus:border-transparent focus:outline-none"
-                                    >
-                                        <option value="easy">Easy</option>
-                                        <option value="medium">Medium</option>
-                                        <option value="hard">Hard</option>
-                                    </select>
-                                </div>
-
-                                <div className="grid md:grid-cols-2 gap-4">
-                                    <div>
-                                        <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">
-                                            <Calendar size={16} className="inline mr-1" />
-                                            Valid From (Optional)
-                                        </label>
-                                        <input
-                                            type="datetime-local"
-                                            value={formData.scheduledFrom}
-                                            onChange={(e) => setFormData({ ...formData, scheduledFrom: e.target.value })}
-                                            className="w-full px-4 py-3 bg-white border-2 border-gray-200 rounded-xl text-gray-900 focus:ring-2 focus:ring-purple-500 focus:border-transparent focus:outline-none"
-                                        />
-                                    </div>
-
-                                    <div>
-                                        <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">
-                                            <Calendar size={16} className="inline mr-1" />
-                                            Valid Until (Optional)
-                                        </label>
-                                        <input
-                                            type="datetime-local"
-                                            value={formData.scheduledTo}
-                                            onChange={(e) => setFormData({ ...formData, scheduledTo: e.target.value })}
-                                            className="w-full px-4 py-3 bg-white border-2 border-gray-200 rounded-xl text-gray-900 focus:ring-2 focus:ring-purple-500 focus:border-transparent focus:outline-none"
-                                        />
-                                    </div>
-
-                                    <div>
-                                        <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">
-                                            <Clock size={16} className="inline mr-1" />
-                                            Duration (minutes)
-                                        </label>
-                                        <input
-                                            type="number"
-                                            value={formData.durationMinutes}
-                                            onChange={(e) => setFormData({ ...formData, durationMinutes: parseInt(e.target.value) })}
-                                            className="w-full px-4 py-3 bg-white border-2 border-gray-200 rounded-xl text-gray-900 focus:ring-2 focus:ring-purple-500 focus:border-transparent focus:outline-none"
-                                            min="5"
-                                            step="5"
-                                        />
-                                    </div>
-
-                                    <div>
-                                        <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">
-                                            <Clock size={16} className="inline mr-1" />
-                                            Time per Question (seconds)
-                                        </label>
-                                        <input
-                                            type="number"
-                                            value={formData.timePerQuestion}
-                                            onChange={(e) => setFormData({ ...formData, timePerQuestion: parseInt(e.target.value) })}
-                                            className="w-full px-4 py-3 bg-white border-2 border-gray-200 rounded-xl text-gray-900 focus:ring-2 focus:ring-purple-500 focus:border-transparent focus:outline-none"
-                                            min="0"
-                                            step="5"
-                                            placeholder="0 for no limit"
-                                        />
-                                        <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">Set to 0 for no per-question limit</p>
-                                    </div>
-                                </div>
-                            </div>
+                    {/* ── Questions Source ── */}
+                    <div style={cardStyle}>
+                        <h2 style={{ fontSize: '1.125rem', fontWeight: 700, color: '#0f172a', marginBottom: '1.25rem', marginTop: 0 }}>Questions Source</h2>
+                        {/* Mode tabs */}
+                        <div style={{
+                            display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4,
+                            padding: 4, background: '#f1f5f9', borderRadius: 8, marginBottom: '1.25rem',
+                        }}>
+                            <button type="button" onClick={() => setMode('generate')}
+                                style={{
+                                    padding: '0.625rem', border: 'none', borderRadius: 6, cursor: 'pointer',
+                                    fontWeight: 600, fontSize: '0.875rem',
+                                    background: mode === 'generate' ? 'white' : 'transparent',
+                                    color: mode === 'generate' ? '#0f172a' : '#64748b',
+                                    boxShadow: mode === 'generate' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
+                                }}>
+                                <Wand2 size={16} style={{ display: 'inline', marginRight: 6, verticalAlign: 'text-bottom' }} />
+                                AI Generate
+                            </button>
+                            <button type="button" onClick={() => setMode('upload')}
+                                style={{
+                                    padding: '0.625rem', border: 'none', borderRadius: 6, cursor: 'pointer',
+                                    fontWeight: 600, fontSize: '0.875rem',
+                                    background: mode === 'upload' ? 'white' : 'transparent',
+                                    color: mode === 'upload' ? '#0f172a' : '#64748b',
+                                    boxShadow: mode === 'upload' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
+                                }}>
+                                <Upload size={16} style={{ display: 'inline', marginRight: 6, verticalAlign: 'text-bottom' }} />
+                                Upload File
+                            </button>
                         </div>
 
-                        {/* Questions Source */}
-                        <div className="card-premium p-8">
-                            <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-6">Questions Source</h2>
-
-                            <div className="grid grid-cols-2 gap-3 mb-6 p-1.5 bg-gray-100 dark:bg-gray-800 rounded-lg">
-                                <button
-                                    type="button"
-                                    onClick={() => setMode('generate')}
-                                    className={`py-3 rounded-md font-semibold transition-all ${mode === 'generate' ? 'bg-white dark:bg-gray-900 text-gray-900 dark:text-white shadow-sm' : 'text-gray-600 dark:text-gray-400'
-                                        }`}
-                                >
-                                    <Wand2 size={18} className="inline mr-2" />
-                                    AI Generate
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => setMode('upload')}
-                                    className={`py-3 rounded-md font-semibold transition-all ${mode === 'upload' ? 'bg-white dark:bg-gray-900 text-gray-900 dark:text-white shadow-sm' : 'text-gray-600 dark:text-gray-400'
-                                        }`}
-                                >
-                                    <Upload size={18} className="inline mr-2" />
-                                    Upload File
-                                </button>
-                            </div>
-
-                            {mode === 'upload' ? (
-                                <div className="space-y-6">
-                                    {/* Formatting Guide */}
-                                    <div className="bg-blue-50 border border-blue-100 rounded-2xl p-6">
-                                        <div className="flex items-center justify-between mb-4">
-                                            <div className="flex items-center gap-2 text-blue-800 font-bold">
-                                                <Info size={20} />
-                                                PDF Formatting Guide
-                                            </div>
-                                            <div className="flex items-center gap-3">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setShowGuide(!showGuide)}
-                                                    className="text-blue-600 text-sm font-semibold hover:underline"
-                                                >
-                                                    {showGuide ? 'Hide Guide' : 'Show Guide'}
-                                                </button>
-                                            </div>
+                        {mode === 'upload' ? (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                                {/* Guide */}
+                                <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '0.75rem', padding: '1rem' }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, color: '#1e40af', fontSize: '0.875rem' }}>
+                                            <Info size={18} /> PDF Formatting Guide
                                         </div>
-
-                                        {/* Download Format Examples */}
-                                        <div className="flex flex-wrap items-center gap-3 mb-4">
-                                            <span className="text-sm font-semibold text-blue-800">Download Example:</span>
-                                            <a
-                                                href="/example-questions.csv"
-                                                download="example-questions.csv"
-                                                className="flex items-center gap-2 px-3 py-1.5 bg-green-500 hover:bg-green-600 text-white text-sm font-semibold rounded-lg transition-all shadow-sm hover:shadow-md"
-                                            >
-                                                <Download size={14} />
-                                                CSV
-                                            </a>
-                                            <button
-                                                type="button"
-                                                onClick={generateExamplePDF}
-                                                className="flex items-center gap-2 px-3 py-1.5 bg-red-500 hover:bg-red-600 text-white text-sm font-semibold rounded-lg transition-all shadow-sm hover:shadow-md"
-                                            >
-                                                <Download size={14} />
-                                                PDF
-                                            </button>
-                                            <a
-                                                href="/example-questions.txt"
-                                                download="example-questions.txt"
-                                                className="flex items-center gap-2 px-3 py-1.5 bg-gray-500 hover:bg-gray-600 text-white text-sm font-semibold rounded-lg transition-all shadow-sm hover:shadow-md"
-                                            >
-                                                <Download size={14} />
-                                                TXT
-                                            </a>
+                                        <button type="button" onClick={() => setShowGuide(!showGuide)}
+                                            style={{ background: 'none', border: 'none', color: '#2563eb', fontSize: '0.8rem', fontWeight: 600, cursor: 'pointer' }}>
+                                            {showGuide ? 'Hide' : 'Show'}
+                                        </button>
+                                    </div>
+                                    {/* Downloads */}
+                                    {/* Downloads */}
+                                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: showGuide ? 12 : 0 }}>
+                                        <a href="/example-questions.xlsx" download style={{
+                                            display: 'inline-flex', alignItems: 'center', gap: 4, padding: '4px 12px',
+                                            background: '#1d6f42', color: 'white', fontSize: '0.8rem', fontWeight: 600,
+                                            borderRadius: 6, textDecoration: 'none',
+                                        }}><Download size={12} /> Excel</a>
+                                        <a href="/example-questions.csv" download style={{
+                                            display: 'inline-flex', alignItems: 'center', gap: 4, padding: '4px 12px',
+                                            background: '#059669', color: 'white', fontSize: '0.8rem', fontWeight: 600,
+                                            borderRadius: 6, textDecoration: 'none',
+                                        }}><Download size={12} /> CSV</a>
+                                        <button type="button" onClick={generateExamplePDF} style={{
+                                            display: 'inline-flex', alignItems: 'center', gap: 4, padding: '4px 12px',
+                                            background: '#dc2626', color: 'white', fontSize: '0.8rem', fontWeight: 600,
+                                            borderRadius: 6, border: 'none', cursor: 'pointer',
+                                        }}><Download size={12} /> PDF</button>
+                                        <a href="/example-questions.txt" download style={{
+                                            display: 'inline-flex', alignItems: 'center', gap: 4, padding: '4px 12px',
+                                            background: '#64748b', color: 'white', fontSize: '0.8rem', fontWeight: 600,
+                                            borderRadius: 6, textDecoration: 'none',
+                                        }}><Download size={12} /> TXT</a>
+                                    </div>
+                                    {showGuide && (
+                                        <div style={{ fontSize: '0.8rem', color: '#1e40af', lineHeight: 1.6 }}>
+                                            <div style={{ display: 'flex', gap: 6, marginBottom: 4 }}><CheckCircle2 size={14} style={{ flexShrink: 0, marginTop: 2 }} /><span><strong>Question:</strong> Start with number + period (e.g., 1.)</span></div>
+                                            <div style={{ display: 'flex', gap: 6, marginBottom: 4 }}><CheckCircle2 size={14} style={{ flexShrink: 0, marginTop: 2 }} /><span><strong>Options:</strong> List as A), B), C), D)</span></div>
+                                            <div style={{ display: 'flex', gap: 6 }}><CheckCircle2 size={14} style={{ flexShrink: 0, marginTop: 2 }} /><span><strong>Answer:</strong> Mark with "Answer: A" (letter only)</span></div>
                                         </div>
-
-                                        {showGuide && (
-                                            <div className="grid md:grid-cols-2 gap-6 animate-in fade-in slide-in-from-top-2 duration-300">
-                                                <div className="space-y-3">
-                                                    <h4 className="text-sm font-bold text-blue-900 border-b border-blue-200 pb-1">PDF Structure</h4>
-                                                    <ul className="text-sm text-blue-700 space-y-2">
-                                                        <li className="flex gap-2">
-                                                            <CheckCircle2 size={14} className="mt-1 flex-shrink-0" />
-                                                            <span><strong>Question Format:</strong> Start each question with a number followed by a period (e.g., <code>1.</code>)</span>
-                                                        </li>
-                                                        <li className="flex gap-2">
-                                                            <CheckCircle2 size={14} className="mt-1 flex-shrink-0" />
-                                                            <span><strong>Options:</strong> List options as <code>A)</code>, <code>B)</code>, <code>C)</code>, <code>D)</code></span>
-                                                        </li>
-                                                        <li className="flex gap-2">
-                                                            <CheckCircle2 size={14} className="mt-1 flex-shrink-0" />
-                                                            <span><strong>Answer:</strong> Mark correct answer with <code>Answer: A</code> (letter only)</span>
-                                                        </li>
-                                                    </ul>
-                                                </div>
-                                                <div className="bg-white/50 rounded-xl p-4 border border-blue-200">
-                                                    <h4 className="text-xs font-bold text-blue-900 mb-2 uppercase tracking-wider text-center">PDF Example</h4>
-                                                    <pre className="text-[10px] leading-relaxed font-mono text-blue-800 overflow-x-auto">
-                                                        {`1. What is React?
-A) A JavaScript library
-B) A programming language
-C) A database
-D) An operating system
-Answer: A`}
-                                                    </pre>
-                                                </div>
-                                            </div>
-                                        )}
-                                    </div>
-
-                                    <div>
-                                        <input
-                                            type="file"
-                                            id="file-upload"
-                                            className="hidden"
-                                            accept=".pdf,.csv,.txt"
-                                            onChange={(e) => setFormData({ ...formData, file: e.target.files?.[0] || null })}
-                                        />
-                                        <label htmlFor="file-upload" className="cursor-pointer block">
-                                            <div className={`flex flex-col items-center gap-6 p-12 border-2 border-dashed rounded-2xl text-center transition-all ${formData.file ? 'border-purple-400 bg-purple-50' : 'border-gray-300 hover:border-purple-400'
-                                                }`}>
-                                                <div className={`w-20 h-20 rounded-2xl flex items-center justify-center ${formData.file ? 'bg-purple-100' : 'bg-gray-100'
-                                                    }`}>
-                                                    {formData.file ? <FileText className="text-purple-600" size={40} /> : <Upload className="text-gray-400" size={40} />}
-                                                </div>
-                                                <div>
-                                                    <p className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
-                                                        {formData.file ? formData.file.name : 'Drop your file here or click to browse'}
-                                                    </p>
-                                                    <p className="text-sm text-gray-500 dark:text-gray-400">PDF, CSV, or TXT files</p>
-                                                </div>
-                                            </div>
-                                        </label>
-                                    </div>
+                                    )}
                                 </div>
-                            ) : (
+                                {/* File upload */}
                                 <div>
-                                    <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">
-                                        Describe the questions you want to generate
-                                    </label>
-                                    <textarea
-                                        value={formData.prompt}
-                                        onChange={(e) => setFormData({ ...formData, prompt: e.target.value })}
-                                        placeholder="e.g., Create 10 multiple choice questions about React Hooks for intermediate developers"
-                                        className="w-full h-36 px-4 py-3 bg-white dark:bg-gray-800 border-2 border-gray-200 dark:border-gray-700 rounded-xl text-gray-900 dark:text-white focus:ring-2 focus:ring-purple-500 focus:border-transparent focus:outline-none resize-none"
-                                        required={mode === 'generate'}
-                                    />
-                                </div>
-                            )}
-                        </div>
-
-                        {/* Assign Candidates */}
-                        <div className="card-premium p-8">
-                            <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-6">
-                                <Users size={24} className="inline mr-2" />
-                                Assign to Candidates
-                            </h2>
-
-                            {candidates.length === 0 ? (
-                                <p className="text-gray-600 dark:text-gray-400">No candidates available. Create candidate accounts first.</p>
-                            ) : (
-                                <div className="grid md:grid-cols-2 gap-3 max-h-64 overflow-y-auto">
-                                    {candidates.map((candidate) => (
-                                        <label
-                                            key={candidate.id}
-                                            className={`flex items-center gap-3 p-4 rounded-xl border-2 cursor-pointer transition-all ${formData.selectedCandidates.includes(candidate.id)
-                                                ? 'border-purple-500 bg-purple-50 dark:bg-purple-900/30'
-                                                : 'border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-600'
-                                                }`}
-                                        >
-                                            <input
-                                                type="checkbox"
-                                                checked={formData.selectedCandidates.includes(candidate.id)}
-                                                onChange={() => toggleCandidate(candidate.id)}
-                                                className="w-5 h-5 text-purple-600 rounded focus:ring-purple-500"
-                                            />
+                                    <input type="file" id="file-upload" style={{ display: 'none' }}
+                                        accept=".pdf,.csv,.txt,.xlsx,.xls"
+                                        onChange={e => setFormData({ ...formData, file: e.target.files?.[0] || null })} />
+                                    <label htmlFor="file-upload" style={{ cursor: 'pointer', display: 'block' }}>
+                                        <div style={{
+                                            display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1rem',
+                                            padding: '2.5rem', border: '2px dashed', borderColor: formData.file ? '#0066b3' : '#cbd5e1',
+                                            borderRadius: '1rem', textAlign: 'center', background: formData.file ? '#eff6ff' : '#f8fafc',
+                                        }}>
+                                            <div style={{
+                                                width: 56, height: 56, borderRadius: 14,
+                                                background: formData.file ? '#cce7ff' : '#f1f5f9',
+                                                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                            }}>
+                                                {formData.file ? <FileText size={28} color="#0066b3" /> : <Upload size={28} color="#94a3b8" />}
+                                            </div>
                                             <div>
-                                                <div className="font-semibold text-gray-900 dark:text-white">{candidate.name}</div>
-                                                <div className="text-sm text-gray-500 dark:text-gray-400">{candidate.email}</div>
+                                                <div style={{ fontWeight: 600, color: '#0f172a', marginBottom: 4 }}>
+                                                    {formData.file ? formData.file.name : 'Drop file here or click to browse'}
+                                                </div>
+                                                <div style={{ fontSize: '0.8rem', color: '#94a3b8' }}>PDF, Excel, CSV, or TXT files</div>
                                             </div>
-                                        </label>
-                                    ))}
+                                        </div>
+                                    </label>
                                 </div>
-                            )}
-                        </div>
+                            </div>
+                        ) : (
+                            <div>
+                                <label style={labelStyle}>Describe the questions you want to generate</label>
+                                <textarea value={formData.prompt}
+                                    onChange={e => setFormData({ ...formData, prompt: e.target.value })}
+                                    style={{ ...inputStyle, height: 120, resize: 'none' as const }}
+                                    placeholder="e.g., Create 10 multiple choice questions about React Hooks for intermediate developers"
+                                    required={mode === 'generate'} />
+                            </div>
+                        )}
+                    </div>
 
-                        {/* Submit */}
-                        <div className="flex gap-4">
-                            <button
-                                type="button"
-                                onClick={() => router.push('/examiner/dashboard')}
-                                className="flex-1 py-4 bg-white dark:bg-gray-800 border-2 border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 font-bold rounded-xl hover:bg-gray-50 dark:hover:bg-gray-700 transition-all"
-                            >
-                                Cancel
-                            </button>
-                            <button
-                                type="submit"
-                                disabled={loading || !formData.title || (mode === 'generate' && !formData.prompt) || (mode === 'upload' && !formData.file)}
-                                className="flex-1 py-4 btn-gradient rounded-xl font-bold text-lg disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-3"
-                            >
-                                {loading ? (
-                                    <>
-                                        <Loader2 className="animate-spin" size={24} />
-                                        <span>Creating...</span>
-                                    </>
-                                ) : (
-                                    <>
-                                        <Sparkles size={24} />
-                                        <span>Create Assessment</span>
-                                    </>
-                                )}
-                            </button>
-                        </div>
-                    </form>
-                </div>
+                    {/* ── Assign Candidates ── */}
+                    <div style={cardStyle}>
+                        <h2 style={{ fontSize: '1.125rem', fontWeight: 700, color: '#0f172a', marginBottom: '1.25rem', marginTop: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+                            <Users size={20} /> Assign to Candidates
+                        </h2>
+                        {candidates.length === 0 ? (
+                            <p style={{ color: '#64748b', fontSize: '0.875rem' }}>No candidates available. Create candidate accounts first.</p>
+                        ) : (
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem', maxHeight: 250, overflowY: 'auto' }}>
+                                {candidates.map(c => (
+                                    <label key={c.id} style={{
+                                        display: 'flex', alignItems: 'center', gap: 12, padding: '0.75rem 1rem',
+                                        borderRadius: '0.75rem', border: `2px solid ${formData.selectedCandidates.includes(c.id) ? '#0066b3' : '#e2e8f0'}`,
+                                        background: formData.selectedCandidates.includes(c.id) ? '#eff6ff' : 'white',
+                                        cursor: 'pointer', transition: 'all 200ms',
+                                    }}>
+                                        <input type="checkbox"
+                                            checked={formData.selectedCandidates.includes(c.id)}
+                                            onChange={() => toggleCandidate(c.id)}
+                                            style={{ width: 18, height: 18, accentColor: '#0066b3' }} />
+                                        <div>
+                                            <div style={{ fontWeight: 600, color: '#0f172a', fontSize: '0.875rem' }}>{c.name}</div>
+                                            <div style={{ fontSize: '0.75rem', color: '#94a3b8' }}>{c.email}</div>
+                                        </div>
+                                    </label>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+
+                    {/* ── Submit ── */}
+                    <div style={{ display: 'flex', gap: '1rem' }}>
+                        <button type="button" onClick={() => router.push('/admin')}
+                            style={{
+                                flex: 1, padding: '0.875rem', background: 'white', border: '2px solid #e2e8f0',
+                                borderRadius: '0.75rem', fontWeight: 600, fontSize: '0.875rem', color: '#475569',
+                                cursor: 'pointer',
+                            }}>
+                            Cancel
+                        </button>
+                        <button type="submit"
+                            disabled={loading || !formData.title || (mode === 'generate' && !formData.prompt) || (mode === 'upload' && !formData.file)}
+                            style={{
+                                flex: 1, padding: '0.875rem',
+                                background: 'linear-gradient(135deg, #0066b3 0%, #0080cc 50%, #5cc8e6 100%)',
+                                color: 'white', border: 'none', borderRadius: '0.75rem',
+                                fontWeight: 700, fontSize: '0.875rem', cursor: 'pointer',
+                                display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+                                opacity: loading || !formData.title ? 0.5 : 1,
+                                boxShadow: '0 4px 15px rgba(0,102,179,0.35)',
+                            }}>
+                            {loading ? <><Loader2 size={20} style={{ animation: 'spin 1s linear infinite' }} /> Creating...</> : <><Sparkles size={20} /> Create Assessment</>}
+                        </button>
+                    </div>
+                </form>
             </div>
-        </div>
+            <style>{`
+                @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+                @keyframes spin { to { transform: rotate(360deg) } }
+            `}</style>
+        </DashboardLayout>
     );
 }

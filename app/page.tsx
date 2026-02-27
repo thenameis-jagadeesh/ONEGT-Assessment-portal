@@ -1,111 +1,73 @@
 'use client';
 
-import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Sparkles, Mail, Lock } from 'lucide-react';
-import NextImage from 'next/image';
-import { getApiUrl } from '@/lib/api-utils';
+import { useState } from 'react';
+import { Shield, BookOpen, GraduationCap, ArrowRight, Sparkles } from 'lucide-react';
 import { ThemeToggle } from '@/components/ThemeToggle';
+import GuhaTekLogo from '@/components/GuhaTekLogo';
 
-export default function LoginPage() {
+const ROLES = [
+    {
+        key: 'admin',
+        label: 'Admin',
+        description: 'Manage assessments, users, and view analytics',
+        icon: Shield,
+        color: 'from-violet-500 to-purple-600',
+        hoverBorder: 'hover:border-violet-400 dark:hover:border-violet-500',
+        iconBg: 'bg-violet-100 dark:bg-violet-900/40',
+        iconColor: 'text-violet-600 dark:text-violet-400',
+        redirect: '/admin',
+        user: {
+            id: 'admin-001',
+            name: 'System Admin',
+            email: 'admin@assessmentportal.com',
+            role: 'admin',
+        },
+    },
+    {
+        key: 'examiner',
+        label: 'Examiner',
+        description: 'Create assessments and review candidate results',
+        icon: BookOpen,
+        color: 'from-blue-500 to-cyan-500',
+        hoverBorder: 'hover:border-blue-400 dark:hover:border-blue-500',
+        iconBg: 'bg-blue-100 dark:bg-blue-900/40',
+        iconColor: 'text-blue-600 dark:text-blue-400',
+        redirect: '/examiner/dashboard',
+        user: {
+            id: 'examiner-001',
+            name: 'Default Examiner',
+            email: 'examiner@assessmentportal.com',
+            role: 'examiner',
+        },
+    },
+    {
+        key: 'candidate',
+        label: 'Candidate',
+        description: 'Take assigned assessments and view your results',
+        icon: GraduationCap,
+        color: 'from-emerald-500 to-teal-500',
+        hoverBorder: 'hover:border-emerald-400 dark:hover:border-emerald-500',
+        iconBg: 'bg-emerald-100 dark:bg-emerald-900/40',
+        iconColor: 'text-emerald-600 dark:text-emerald-400',
+        redirect: '/candidate/dashboard',
+        user: {
+            id: 'candidate-001',
+            name: 'Default Candidate',
+            email: 'candidate@assessmentportal.com',
+            role: 'candidate',
+        },
+    },
+];
+
+export default function RoleSelectionPage() {
     const router = useRouter();
-    const [formData, setFormData] = useState({
-        email: '',
-        password: ''
-    });
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState('');
+    const [loadingRole, setLoadingRole] = useState<string | null>(null);
 
-    // Password Reset State
-    const [showResetModal, setShowResetModal] = useState(false);
-    const [tempUser, setTempUser] = useState<any>(null);
-    const [resetData, setResetData] = useState({
-        newPassword: '',
-        confirmPassword: ''
-    });
-
-    const handleSubmit = async (e: React.FormEvent) => {
-        e.preventDefault();
-        setError('');
-        setLoading(true);
-
-        try {
-            const res = await fetch(getApiUrl('/auth/login'), {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(formData)
-            });
-
-            const data = await res.json();
-
-            if (!res.ok) {
-                throw new Error(data.error || 'Authentication failed');
-            }
-
-            // Check for first login
-            if (data.is_first_login) {
-                setTempUser(data.user);
-                setShowResetModal(true);
-                return;
-            }
-
-            // Store user session
-            localStorage.setItem('user', JSON.stringify(data.user));
-
-            // Redirect based on role
-            if (data.user.role === 'candidate') {
-                router.push('/candidate/dashboard');
-            } else if (data.user.role === 'admin') {
-                router.push('/admin');
-            } else {
-                router.push('/examiner/dashboard');
-            }
-        } catch (err: any) {
-            setError(err.message);
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const handleResetPassword = async (e: React.FormEvent) => {
-        e.preventDefault();
-        if (resetData.newPassword !== resetData.confirmPassword) {
-            setError('Passwords do not match');
-            return;
-        }
-
-        setLoading(true);
-        try {
-            const res = await fetch(getApiUrl('/auth/reset-password'), {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    userId: tempUser.id,
-                    oldPassword: formData.password,
-                    newPassword: resetData.newPassword
-                })
-            });
-
-            if (!res.ok) {
-                const data = await res.json();
-                throw new Error(data.error || 'Failed to reset password');
-            }
-
-            // Update local user object with new status
-            const updatedUser = { ...tempUser, is_first_login: false };
-            localStorage.setItem('user', JSON.stringify(updatedUser));
-
-            // Redirect
-            if (updatedUser.role === 'candidate') {
-                router.push('/candidate/dashboard');
-            } else {
-                router.push('/examiner/dashboard');
-            }
-        } catch (err: any) {
-            setError(err.message);
-        } finally {
-            setLoading(false);
-        }
+    const handleRoleSelect = (role: (typeof ROLES)[number]) => {
+        setLoadingRole(role.key);
+        localStorage.setItem('user', JSON.stringify(role.user));
+        router.push(role.redirect);
     };
 
     return (
@@ -113,157 +75,74 @@ export default function LoginPage() {
             <div className="absolute top-6 right-6 z-50">
                 <ThemeToggle />
             </div>
+
             {/* Background Pattern */}
             <div className="absolute inset-0 pattern-grid opacity-5 pointer-events-none" />
 
-            <div className="relative z-10 w-full max-w-[440px]">
+            {/* Ambient glow */}
+            <div className="absolute top-1/4 left-1/2 -translate-x-1/2 w-[600px] h-[400px] bg-indigo-400/10 dark:bg-indigo-500/5 rounded-full blur-3xl pointer-events-none" />
+
+            <div className="relative z-10 w-full max-w-2xl">
                 {/* Logo & Header */}
-                <div className="text-center mb-8">
-                    <NextImage
-                        src="/logo.png"
-                        alt="GuhaTek Logo"
-                        width={160}
-                        height={64}
-                        className="h-16 w-auto mx-auto mb-4 object-contain dark:brightness-0 dark:invert"
-                        priority
-                    />
+                <div className="text-center mb-10 flex flex-col items-center">
+                    <GuhaTekLogo />
                     <h1 className="text-2xl md:text-3xl font-brand font-extralight text-[#1e293b] dark:text-white mb-2 tracking-tight">
                         VinavalAI
                     </h1>
                     <p className="text-[#64748b] dark:text-gray-400 text-sm">
                         Assessment Portal
                     </p>
-                    <p className="text-[#64748b] dark:text-gray-400 text-sm mt-1">
-                        Sign in to continue
-                    </p>
+                    <div className="flex items-center justify-center gap-2 mt-4">
+                        <Sparkles size={16} className="text-indigo-500" />
+                        <p className="text-[#64748b] dark:text-gray-400 text-sm font-medium">
+                            Select your role to continue
+                        </p>
+                    </div>
                 </div>
 
-                {/* Login Card */}
-                <div className="bg-white dark:bg-gray-900 rounded-[24px] shadow-xl shadow-blue-100/50 dark:shadow-none p-8 dark:border dark:border-gray-800">
-                    <form onSubmit={handleSubmit} className="space-y-6">
-                        <div>
-                            <label className="block text-sm font-bold text-[#334155] dark:text-gray-300 mb-2 ml-1">
-                                Email Address
-                            </label>
-                            <div className="relative">
-                                <div className="absolute left-4 top-1/2 -translate-y-1/2 text-[#64748b]">
-                                    <Mail size={22} />
+                {/* Role Cards */}
+                <div className="grid gap-4">
+                    {ROLES.map((role) => {
+                        const Icon = role.icon;
+                        const isLoading = loadingRole === role.key;
+
+                        return (
+                            <button
+                                key={role.key}
+                                onClick={() => handleRoleSelect(role)}
+                                disabled={loadingRole !== null}
+                                className={`group w-full bg-white dark:bg-gray-900 rounded-2xl shadow-lg shadow-gray-200/50 dark:shadow-none border-2 border-transparent ${role.hoverBorder} p-6 transition-all duration-300 hover:shadow-xl hover:-translate-y-0.5 disabled:opacity-60 disabled:cursor-not-allowed dark:border-gray-800`}
+                            >
+                                <div className="flex items-center gap-5">
+                                    <div className={`w-14 h-14 ${role.iconBg} rounded-2xl flex items-center justify-center shrink-0 transition-transform group-hover:scale-110`}>
+                                        <Icon size={28} className={role.iconColor} />
+                                    </div>
+                                    <div className="flex-1 text-left">
+                                        <h2 className="text-lg font-bold text-gray-900 dark:text-white mb-0.5">
+                                            {role.label}
+                                        </h2>
+                                        <p className="text-sm text-gray-500 dark:text-gray-400">
+                                            {role.description}
+                                        </p>
+                                    </div>
+                                    <div className={`w-10 h-10 rounded-xl bg-gray-100 dark:bg-gray-800 flex items-center justify-center transition-all group-hover:bg-gradient-to-r ${role.color} group-hover:text-white`}>
+                                        {isLoading ? (
+                                            <div className="w-5 h-5 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                                        ) : (
+                                            <ArrowRight size={20} className="text-gray-400 group-hover:text-white transition-colors" />
+                                        )}
+                                    </div>
                                 </div>
-                                <input
-                                    type="email"
-                                    value={formData.email}
-                                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                                    className="w-full pl-14 pr-4 py-3.5 bg-[#eef2ff] dark:bg-gray-800 border-none rounded-2xl text-[#1e293b] dark:text-white placeholder:text-[#94a3b8] focus:ring-2 focus:ring-indigo-500 focus:outline-none transition-all text-base"
-                                    placeholder="example@gmail.com"
-                                    required
-                                />
-                            </div>
-                        </div>
-
-                        <div>
-                            <label className="block text-sm font-bold text-[#334155] dark:text-gray-300 mb-2 ml-1">
-                                Password
-                            </label>
-                            <div className="relative">
-                                <div className="absolute left-4 top-1/2 -translate-y-1/2 text-[#64748b]">
-                                    <Lock size={22} />
-                                </div>
-                                <input
-                                    type="password"
-                                    value={formData.password}
-                                    onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                                    className="w-full pl-14 pr-4 py-3.5 bg-[#eef2ff] dark:bg-gray-800 border-none rounded-2xl text-[#1e293b] dark:text-white placeholder:text-[#94a3b8] focus:ring-2 focus:ring-indigo-500 focus:outline-none transition-all text-base"
-                                    placeholder="••••••••"
-                                    required
-                                />
-                            </div>
-                        </div>
-
-                        {error && (
-                            <div className="p-4 bg-red-50 border border-red-100 rounded-2xl text-red-600 text-sm font-medium animate-shake">
-                                {error}
-                            </div>
-                        )}
-
-                        <button
-                            type="submit"
-                            disabled={loading}
-                            className="w-full py-3.5 bg-[#6366f1] hover:bg-[#4f46e5] text-white font-bold text-lg rounded-2xl transition-all shadow-lg shadow-indigo-200 disabled:opacity-50 mt-1"
-                        >
-                            {loading ? 'Signing in...' : 'Sign In'}
-                        </button>
-                    </form>
+                            </button>
+                        );
+                    })}
                 </div>
 
                 {/* Footer */}
-                <p className="text-center text-[#64748b] dark:text-gray-500 text-sm mt-10 leading-relaxed max-w-[300px] mx-auto">
-                    By continuing, you agree to our Terms of Service and Privacy Policy
+                <p className="text-center text-[#94a3b8] dark:text-gray-600 text-xs mt-10 leading-relaxed max-w-[340px] mx-auto">
+                    Assessment Portal • VinavalAI
                 </p>
             </div>
-            {
-                showResetModal && (
-                    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-6">
-                        <div className="card-premium p-8 max-w-md w-full animate-scale-in">
-                            <h2 className="text-2xl font-bold text-gray-900 mb-2">Change Password</h2>
-                            <p className="text-gray-600 mb-6">
-                                This is your first login. Please set a new secure password to continue.
-                            </p>
-
-                            <form onSubmit={handleResetPassword} className="space-y-4">
-                                <div>
-                                    <label className="block text-sm font-semibold text-gray-700 mb-2">
-                                        New Password
-                                    </label>
-                                    <div className="relative">
-                                        <Lock className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={20} />
-                                        <input
-                                            type="password"
-                                            value={resetData.newPassword}
-                                            onChange={(e) => setResetData({ ...resetData, newPassword: e.target.value })}
-                                            className="w-full pl-11 pr-4 py-3 bg-white border-2 border-gray-200 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-transparent focus:outline-none"
-                                            placeholder="New secure password"
-                                            required
-                                            minLength={6}
-                                        />
-                                    </div>
-                                </div>
-
-                                <div>
-                                    <label className="block text-sm font-semibold text-gray-700 mb-2">
-                                        Confirm Password
-                                    </label>
-                                    <div className="relative">
-                                        <Lock className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={20} />
-                                        <input
-                                            type="password"
-                                            value={resetData.confirmPassword}
-                                            onChange={(e) => setResetData({ ...resetData, confirmPassword: e.target.value })}
-                                            className="w-full pl-11 pr-4 py-3 bg-white border-2 border-gray-200 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-transparent focus:outline-none"
-                                            placeholder="Confirm new password"
-                                            required
-                                            minLength={6}
-                                        />
-                                    </div>
-                                </div>
-
-                                {error && (
-                                    <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm">
-                                        {error}
-                                    </div>
-                                )}
-
-                                <button
-                                    type="submit"
-                                    disabled={loading}
-                                    className="w-full py-3 btn-gradient rounded-xl font-bold text-lg shadow-lg"
-                                >
-                                    {loading ? 'Updating...' : 'Set Password & Login'}
-                                </button>
-                            </form>
-                        </div>
-                    </div>
-                )
-            }
-        </div >
+        </div>
     );
 }

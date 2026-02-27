@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { Save, X, ExternalLink, Image as ImageIcon, Upload, Loader2 } from 'lucide-react';
+import { getApiUrl } from '@/lib/api-utils';
 
 interface LearningResourceFormProps {
     resource?: {
@@ -67,7 +68,7 @@ export default function LearningResourceForm({ resource, onSave, onCancel, loadi
                     const formData = new FormData();
                     formData.append('file', imageFile);
 
-                    const res = await fetch('/api/upload', {
+                    const res = await fetch(getApiUrl('/upload'), {
                         method: 'POST',
                         body: formData
                     });
@@ -100,78 +101,91 @@ export default function LearningResourceForm({ resource, onSave, onCancel, loadi
     };
 
     return (
-        <form onSubmit={handleSubmit} className="space-y-6">
+        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
             <div>
-                <label htmlFor="title" className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">
-                    Course Title <span className="text-red-500">*</span>
+                <label htmlFor="title" style={{ display: 'block', fontSize: '0.875rem', fontWeight: 600, color: '#334155', marginBottom: 8 }}>
+                    Course Title <span style={{ color: '#ef4444' }}>*</span>
                 </label>
                 <input
                     type="text"
                     id="title"
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
-                    className="w-full px-4 py-3 rounded-xl border-2 border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:border-purple-500 dark:focus:border-purple-400 focus:ring-2 focus:ring-purple-200 dark:focus:ring-purple-900/30 transition-all"
+                    style={{
+                        width: '100%', padding: '0.75rem 1rem', background: 'white',
+                        border: '2px solid #e2e8f0', borderRadius: '0.75rem', fontSize: '0.875rem',
+                        color: '#0f172a', outline: 'none', boxSizing: 'border-box',
+                    }}
                     placeholder="e.g., React Fundamentals"
                     required
                 />
             </div>
 
             <div>
-                <label htmlFor="description" className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">
-                    Description <span className="text-red-500">*</span>
+                <label htmlFor="description" style={{ display: 'block', fontSize: '0.875rem', fontWeight: 600, color: '#334155', marginBottom: 8 }}>
+                    Description <span style={{ color: '#ef4444' }}>*</span>
                 </label>
                 <textarea
                     id="description"
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
-                    rows={5}
-                    className="w-full px-4 py-3 rounded-xl border-2 border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:border-purple-500 dark:focus:border-purple-400 focus:ring-2 focus:ring-purple-200 dark:focus:ring-purple-900/30 transition-all resize-none"
-                    placeholder="Describe what this course covers, key topics, and learning outcomes..."
+                    rows={4}
+                    style={{
+                        width: '100%', padding: '0.75rem 1rem', background: 'white',
+                        border: '2px solid #e2e8f0', borderRadius: '0.75rem', fontSize: '0.875rem',
+                        color: '#0f172a', outline: 'none', boxSizing: 'border-box', resize: 'none',
+                    }}
+                    placeholder="Describe what this course covers..."
                     required
                 />
             </div>
 
             <div>
-                <label htmlFor="courseUrl" className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">
-                    Course URL <span className="text-red-500">*</span>
+                <label htmlFor="courseUrl" style={{ display: 'block', fontSize: '0.875rem', fontWeight: 600, color: '#334155', marginBottom: 8 }}>
+                    Course URL <span style={{ color: '#ef4444' }}>*</span>
                 </label>
                 <input
                     type="url"
                     id="courseUrl"
                     value={courseUrl}
                     onChange={(e) => setCourseUrl(e.target.value)}
-                    className="w-full px-4 py-3 rounded-xl border-2 border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:border-purple-500 dark:focus:border-purple-400 focus:ring-2 focus:ring-purple-200 dark:focus:ring-purple-900/30 transition-all"
+                    style={{
+                        width: '100%', padding: '0.75rem 1rem', background: 'white',
+                        border: '2px solid #e2e8f0', borderRadius: '0.75rem', fontSize: '0.875rem',
+                        color: '#0f172a', outline: 'none', boxSizing: 'border-box',
+                    }}
                     placeholder="https://www.youtube.com/watch?v=... or any course URL"
                     required
                 />
                 {isYouTube && (
-                    <p className="mt-2 text-sm text-green-600 dark:text-green-400 flex items-center gap-2">
-                        <ExternalLink size={16} />
-                        YouTube video detected - will be embedded
-                    </p>
-                )}
-                {courseUrl && !isYouTube && (
-                    <p className="mt-2 text-sm text-gray-500 dark:text-gray-400 flex items-center gap-2">
-                        <ExternalLink size={16} />
-                        Will be displayed as a clickable link
+                    <p style={{ marginTop: 8, fontSize: '0.75rem', color: '#059669', display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <ExternalLink size={14} /> YouTube video detected - will be embedded
                     </p>
                 )}
             </div>
 
-            <div className="flex gap-3 pt-4">
+            <div style={{ display: 'flex', gap: '1rem', paddingTop: '0.5rem' }}>
                 <button
                     type="submit"
                     disabled={loading || uploading || !title || !description || !courseUrl}
-                    className="flex-1 px-6 py-3 btn-gradient font-bold rounded-xl shadow-md hover:shadow-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                    style={{
+                        flex: 1, padding: '0.75rem',
+                        background: 'linear-gradient(135deg, #0066b3 0%, #0080cc 50%, #5cc8e6 100%)',
+                        color: 'white', border: 'none', borderRadius: '0.75rem',
+                        fontWeight: 700, fontSize: '0.875rem', cursor: 'pointer',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+                        boxShadow: '0 4px 15px rgba(0,102,179,0.3)',
+                        opacity: (loading || uploading || !title || !description || !courseUrl) ? 0.6 : 1,
+                    }}
                 >
                     {uploading ? (
                         <>
-                            <Loader2 size={20} className="animate-spin" />
+                            <Loader2 size={18} style={{ animation: 'spin 1s linear infinite' }} />
                             Uploading...
                         </>
                     ) : (
                         <>
-                            <Save size={20} />
+                            <Save size={18} />
                             {loading ? 'Saving...' : resource ? 'Update Resource' : 'Create Resource'}
                         </>
                     )}
@@ -180,12 +194,17 @@ export default function LearningResourceForm({ resource, onSave, onCancel, loadi
                     type="button"
                     onClick={onCancel}
                     disabled={loading || uploading}
-                    className="px-6 py-3 bg-white dark:bg-gray-800 border-2 border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 font-semibold rounded-xl hover:bg-gray-50 dark:hover:bg-gray-700 transition-all disabled:opacity-50 flex items-center gap-2"
+                    style={{
+                        padding: '0.75rem 1.5rem', background: 'white', border: '2px solid #e2e8f0',
+                        borderRadius: '0.75rem', fontWeight: 600, fontSize: '0.875rem', color: '#64748b',
+                        cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8,
+                    }}
                 >
-                    <X size={20} />
+                    <X size={18} />
                     Cancel
                 </button>
             </div>
+            <style>{`@keyframes spin { to { transform: rotate(360deg) } }`}</style>
         </form>
     );
 }
